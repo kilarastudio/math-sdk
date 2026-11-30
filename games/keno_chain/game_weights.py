@@ -1,9 +1,9 @@
-"""Exact weights: a book's weight is the number of ordered draws that give its pattern, times
-the share of rounds that mark its number of Kilau numbers.
+"""Exact weights: a book's weight is the weight of its class of rounds (same hits, best run and
+lucky values drawn, on a board with the same number of lucky numbers).
 
-No optimizer and no sampling. Every round is published the same number of times, so the
-lookup table of a mode is the true keno distribution for that pick count and its RTP is an
-exact sum. Weights are divided by their common factor to keep their total inside uint64.
+No optimizer and no sampling of wins. Every class is published the same number of times, so the
+lookup table of a mode is the true distribution of its wins and its RTP is an exact sum. Weights
+are divided by their common factor, and scaled down where their total would still pass uint64.
 """
 
 import csv
@@ -11,7 +11,7 @@ import os
 from functools import reduce
 from math import gcd
 
-from game_calculations import mode_rounds
+from game_calculations import mode_classes
 
 
 def write_exact_lookups(config) -> dict:
@@ -19,23 +19,35 @@ def write_exact_lookups(config) -> dict:
     report = {}
     for bm in config.bet_modes:
         mode = bm.get_name()
-        _, picks, draws, options = config.mode_parts(mode)
-        rounds = mode_rounds(picks, draws, options, config.board_numbers)
+        level, picks, draws, options = config.mode_parts(mode)
+        classes, _ = mode_classes(
+            picks, draws, options, level in config.soft_levels, config.max_extra,
+            config.lucky_values, config.board_numbers,
+        )
+        keys = sorted(classes)
         source = os.path.join(config.library_path, "lookup_tables", f"lookUpTable_{mode}.csv")
         with open(source, encoding="UTF-8") as f:
             rows = [(int(r[0]), int(float(r[2]))) for r in csv.reader(f)]
-        assert len(rows) % len(rounds) == 0, f"{mode}: {len(rows)} books for {len(rounds)} rounds"
-        weights = [weight for _, _, weight in rounds]
+        assert len(rows) % len(keys) == 0, f"{mode}: {len(rows)} books for {len(keys)} classes"
+        weights = [classes[key] for key in keys]
         factor = reduce(gcd, weights)
         weights = [w // factor for w in weights]
+        # Where the exact integers would overflow uint64 once every copy is counted, they are
+        # scaled down and rounded (never to zero). The rounding moves a mode's RTP by less than
+        # one part in 10^12; the RTP reported is that of the weights as published.
+        copies = len(rows) // len(keys)
+        limit = 2**62
+        if sum(weights) * copies >= limit:
+            divisor = -(-sum(weights) * copies // limit)
+            weights = [max(1, (2 * w + divisor) // (2 * divisor)) for w in weights]
         total = paid = 0
         path = os.path.join(config.publish_path, f"lookUpTable_{mode}_0.csv")
         with open(path, "w", encoding="UTF-8") as f:
             for sim, cents in rows:
-                weight = weights[sim % len(rounds)]
+                weight = weights[sim % len(keys)]
                 f.write(f"{sim},{weight},{cents}\n")
                 total += weight
                 paid += weight * cents
         assert total < 2**64, f"{mode}: weights sum to {total}, beyond uint64"
-        report[mode] = {"books": len(rows), "rtp": paid / total / 100 / bm.get_cost()}
+        report[mode] = {"books": len(rows), "classes": len(keys), "rtp": paid / total / 100 / bm.get_cost()}
     return report

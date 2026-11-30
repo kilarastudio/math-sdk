@@ -1,56 +1,65 @@
-"""Generate the Floppy Rabbit reel strips from symbol counts.
+"""Generate the Floppy Rabbit reel strips (5x4 ways, Flop Wild) from exact symbol counts.
 
 Run from anywhere:  python games/floppy_rabbit/reels/make_reels.py
 
-A cluster game's hit rate depends on how often a reel shows the same symbol twice in a row, and a
-plain shuffle leaves that to chance (one reshuffle moved the base game by several percent of RTP).
-So a strip is built from runs: each symbol's stops are split into runs of 1 to 4 in fixed
-numbers ("clump" sets how stacked they are), the runs are ordered so that two runs of one symbol
-never touch, and scatters go between runs, at least a board's height apart, so a reel never shows
-more than one at the reveal (cascades can still bring a second one down). Every reel of a strip
-holds the same stops; only the order and the scatters differ. The seed is fixed, so a change here
-is one known change and gives the same strip on every run.
+A ways game's hit rate depends on how stacked the symbols are, and a plain shuffle leaves that
+to chance (one reshuffle moves RTP by several percent). So every strip is built from runs in fixed
+numbers: a symbol with repeat chance rho is split into runs of 1 to 4 stops in the proportions
+(1 - rho) * rho ** (k - 1), the runs are ordered so two runs of one symbol never touch, and pillows
+(S) go between runs, at least a board's height apart, so a reel never shows two. Rabbits (W) sit
+between runs on reels 2-5 only. The seed is fixed: a change here is one known change.
 """
 
 import os
 import random
 
-ROWS = 7
+ROWS = 4
+REELS = 5
+SYMBOLS = ("H1", "H2", "H3", "H4", "L1", "L2", "L3", "L4")
+
 STRIPS = {
-    # name: (symbol stops per reel, clump, scatters on each of the seven reels, seed)
-    "BR0": ({"H1": 17, "H2": 25, "H3": 30, "H4": 37, "L1": 42, "L2": 48, "L3": 50}, 1.28, [2, 2, 2, 2, 1, 1, 1], 7),
-    # Flop Time: 3+ scatters retrigger, in about one session in seven.
-    "FR0": ({"H1": 17, "H2": 25, "H3": 30, "H4": 37, "L1": 42, "L2": 48, "L3": 50}, 1.28, [3, 3, 3, 3, 2, 2, 2], 11),
+    # stops per symbol, repeat chance per symbol, pillows per reel, rabbit runs per reel (reels 2-5),
+    # rabbit run lengths, seed
+    "BR0": {
+        "counts": {"H1": 18, "H2": 22, "H3": 25, "H4": 29, "L1": 34, "L2": 37, "L3": 40, "L4": 43},
+        "rho": {"H1": 0.65, "H2": 0.65, "H3": 0.65, "H4": 0.65, "L1": 0.55, "L2": 0.55, "L3": 0.55, "L4": 0.55},
+        "scatters": [5, 4, 5, 4, 4],
+        "rabbits": [0, 2, 3, 2, 3],
+        "rabbit_run": [1],
+        "seed": 7,
+    },
+    # Flop Time: a strip ten times as long, so new rabbits can be rare; they come in pairs.
+    # More pillows for the retrigger.
+    "FR0": {
+        "counts": {"H1": 180, "H2": 220, "H3": 250, "H4": 290, "L1": 340, "L2": 370, "L3": 400, "L4": 430},
+        "rho": {"H1": 0.65, "H2": 0.65, "H3": 0.65, "H4": 0.65, "L1": 0.55, "L2": 0.55, "L3": 0.55, "L4": 0.55},
+        "scatters": [50, 50, 50, 50, 50],
+        "rabbits": [0, 2, 1, 2, 1],
+        "rabbit_run": [1, 3],
+        "seed": 11,
+    },
 }
 
 
-def make_runs(counts: dict, clump: float) -> list:
-    """Split each symbol's stops into runs of 1 to 4, as a shuffle would on average.
-
-    A symbol holding the share p of a reel sits in runs of length k on k * q^(k-1) * (1-q)^2 of
-    its stops, with q = clump * p. clump = 1 is what a plain shuffle gives on average; a higher
-    value stacks the symbols more, which raises the hit rate.
-    """
-    total = sum(counts.values())
-    runs = []
-    for symbol, n in counts.items():
-        q = min(clump * n / total, 0.6)
-        left = n
-        for k in (4, 3, 2):
-            for _ in range(round(n * q ** (k - 1) * (1 - q) ** 2)):
-                if left >= k:
-                    runs.append([symbol] * k)
-                    left -= k
-        runs += [[symbol]] * left
-    return runs
+def split_runs(n: int, rho: float) -> list:
+    """Run lengths (1-4) summing to n, in the proportions a repeat chance rho gives on average."""
+    shares = [(1 - rho) * rho ** (k - 1) for k in (1, 2, 3)]
+    shares.append(1 - sum(shares))  # 4 takes the rest of the geometric tail
+    mean = sum(k * s for k, s in zip((1, 2, 3, 4), shares))
+    runs_total = n / mean
+    counts = [int(runs_total * s) for s in shares]
+    lengths = [k for k, c in zip((1, 2, 3, 4), counts) for _ in range(c)]
+    left = n - sum(lengths)
+    lengths += [1] * left  # what rounding leaves becomes single stops
+    return lengths
 
 
 def order_runs(runs: list, rng: random.Random) -> list:
-    """Shuffle the runs, then move runs until no two of one symbol touch (the strip wraps round)."""
+    """Shuffle the runs, then swap runs until no two of one symbol touch (the strip wraps round)."""
     runs = list(runs)
     rng.shuffle(runs)
     n = len(runs)
-    for _ in range(100):
+    for _ in range(200):
         clean = True
         for i in range(n):
             if runs[i][0] != runs[i - 1][0]:
@@ -63,8 +72,7 @@ def order_runs(runs: list, rng: random.Random) -> list:
                 and runs[j][0] != runs[(i + 1) % n][0]
                 and runs[i][0] != runs[j - 1][0]
                 and runs[i][0] != runs[(j + 1) % n][0]
-                and abs(i - j) > 1
-                and abs(i - j) < n - 1
+                and 1 < abs(i - j) < n - 1
             ]
             j = rng.choice(candidates)
             runs[i], runs[j] = runs[j], runs[i]
@@ -73,49 +81,64 @@ def order_runs(runs: list, rng: random.Random) -> list:
     raise RuntimeError("could not separate the runs")
 
 
-def make_reel(counts: dict, clump: float, n_scatter: int, rng: random.Random) -> list:
-    runs = order_runs(make_runs(counts, clump), rng)
-    # Scatter slots: run boundaries at least ROWS stops apart, the wrap-around included.
+def make_reel(spec: dict, reel: int, length: int, rng: random.Random) -> list:
+    counts = dict(spec["counts"])
+    n_s = spec["scatters"][reel]
+    n_w_runs = spec["rabbits"][reel]
+    w_lengths = [spec["rabbit_run"][i % len(spec["rabbit_run"])] for i in range(n_w_runs)]
+    # Every reel is as long as the longest: the shorter ones get extra L4 stops.
+    filler = length - sum(counts.values()) - n_s - sum(w_lengths)
+    counts["L4"] += filler
+    runs = [[sym] * k for sym in SYMBOLS for k in split_runs(counts[sym], spec["rho"][sym])]
+    runs = order_runs(runs, rng)
+    # Pillows and rabbits go between runs; pillows at least ROWS stops apart (wrap included).
     starts, stop = [], 0
     for run in runs:
         starts.append(stop)
         stop += len(run)
-    length = stop
-    while True:
-        chosen = sorted(rng.sample(range(len(runs)), n_scatter))
+    total = stop
+    for _ in range(10000):
+        chosen = sorted(rng.sample(range(len(runs)), n_s))
         stops = [starts[i] for i in chosen]
-        gaps = [(b - a) % length for a, b in zip(stops, stops[1:] + stops[:1])]
-        if n_scatter == 1 or min(gaps) >= ROWS:
+        gaps = [(b - a) % total for a, b in zip(stops, stops[1:] + stops[:1])]
+        if n_s <= 1 or min(gaps) >= ROWS:
             break
-    reel = []
+    else:
+        raise RuntimeError("could not space the pillows")
+    rest = [i for i in range(len(runs)) if i not in chosen]
+    rabbit_at = dict(zip(rng.sample(rest, n_w_runs), w_lengths))
+    out = []
     for i, run in enumerate(runs):
         if i in chosen:
-            reel.append("S")
-        reel += run
-    return reel
+            out.append("S")
+        if i in rabbit_at:
+            out += ["W"] * rabbit_at[i]
+        out += run
+    assert len(out) == length, (len(out), length)
+    return out
 
 
-def make_strip(counts: dict, clump: float, scatters: list, seed: int) -> list:
-    rng = random.Random(seed)
-    reels = [make_reel(counts, clump, n, rng) for n in scatters]
-    # The SDK reads a strip as a table, so every reel must be as long as the longest: a reel
-    # with fewer scatters gets its first symbols again at the end.
-    length = max(len(reel) for reel in reels)
-    return [reel + reel[: length - len(reel)] for reel in reels]
+def make_strip(spec: dict) -> list:
+    rng = random.Random(spec["seed"])
+    w_total = [spec["rabbits"][r] * max(spec["rabbit_run"]) for r in range(REELS)]
+    length = sum(spec["counts"].values()) + max(s + w for s, w in zip(spec["scatters"], w_total))
+    return [make_reel(spec, reel, length, rng) for reel in range(REELS)]
 
 
 def write_strips(names=None) -> None:
     here = os.path.dirname(os.path.abspath(__file__))
-    for name, (counts, clump, scatters, seed) in STRIPS.items():
+    for name, spec in STRIPS.items():
         if names and name not in names:
             continue
-        reels = make_strip(counts, clump, scatters, seed)
+        reels = make_strip(spec)
         with open(os.path.join(here, f"{name}.csv"), "w", encoding="UTF-8") as f:
             for stop in range(len(reels[0])):
                 f.write(",".join(reel[stop] for reel in reels) + "\n")
-        same = sum(1 for reel in reels for i in range(len(reel)) if reel[i] == reel[i - 1] and reel[i] != "S")
-        print(f"wrote {name}.csv: {len(reels[0])} stops, same symbol twice in a row on {same / (7 * len(reels[0])):.1%} of stops")
+        same = sum(1 for reel in reels for i in range(len(reel)) if reel[i] == reel[i - 1] and reel[i] not in "SW")
+        print(f"wrote {name}.csv: {len(reels[0])} stops, same symbol twice in a row on {same / (REELS * len(reels[0])):.1%} of stops")
 
 
 if __name__ == "__main__":
-    write_strips()
+    import sys
+
+    write_strips(sys.argv[1:] or None)

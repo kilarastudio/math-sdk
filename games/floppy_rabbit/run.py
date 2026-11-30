@@ -5,7 +5,6 @@ Usage (from the math-sdk root):
     uv run python games/floppy_rabbit/run.py --sims 2000 --raw  # books only, small sample
     uv run python games/floppy_rabbit/run.py --natural 2000000  # only measure what the reels do unforced
     uv run python games/floppy_rabbit/run.py --feature 100000   # only measure unforced Flop Time sessions
-    uv run python games/floppy_rabbit/run.py --forced 200000    # scatters a forced reveal ends with
     uv run python games/floppy_rabbit/run.py --skip-sims        # reweight existing books and re-check
 
 Weights come from game_weights.py (natural frequencies), not the Rust optimizer.
@@ -29,13 +28,13 @@ from utils.rgs_verification import execute_all_tests
 from src.state.run_sims import create_books
 from src.write_data.write_configs import generate_configs
 
-MODES = ["base", "ante", "bonus", "double", "fluffle"]
+MODES = ["base", "pillow_hunt", "flop_spin", "flop_time", "snuggle", "fluffle"]
 # Spin modes get more books: only a tenth of them are free spins.
-DEFAULT_SIMS = {"base": 200_000, "ante": 200_000, "bonus": 100_000, "double": 100_000, "fluffle": 100_000}
-NATURAL_MODES = ["base"]
-# Ante plays the base mode's rounds at other odds: same rules, same seeds, so the same books.
+DEFAULT_SIMS = {"base": 300_000, "pillow_hunt": 300_000, "flop_spin": 300_000, "flop_time": 200_000, "snuggle": 200_000, "fluffle": 200_000}
+NATURAL_MODES = ["base", "flop_spin"]
+# Pillow Hunt plays the base mode's rounds at other odds: same rules, same seeds, so the same books.
 # They are simulated once and copied; only the weights differ (game_weights.py).
-SAME_BOOKS = {"ante": "base"}
+SAME_BOOKS = {"pillow_hunt": "base"}
 
 
 def copy_books(config, mode: str, source: str) -> None:
@@ -75,15 +74,20 @@ def natural_chunk(args) -> dict:
     gamestate = GameState(GameConfig())
     gamestate.betmode, gamestate.criteria = mode, "basegame"
     random.seed(seed)
-    out = {"spins": spins, "hits": 0, "win": 0.0, "win_sq": 0.0, "below_bet": 0, "cascades": 0, "flops": 0, "triggers": {}}
+    out = {"spins": spins, "hits": 0, "win": 0.0, "win_sq": 0.0, "below_bet": 0, "rabbit_spins": 0,
+           "rabbit_win": 0.0, "flops": 0, "big_flops": 0, "triggers": {}}
     trigger = min(gamestate.config.freespin_triggers[gamestate.config.basegame_type])
     for _ in range(spins):
-        win, scatters = gamestate.run_natural_spin()
-        out["cascades"] += gamestate.cascade_count
+        win, scatters, rabbits = gamestate.run_natural_spin()
         out["flops"] += gamestate.flop_count
+        out["big_flops"] += gamestate.big_flop_count
         if scatters >= trigger:
             out["triggers"][scatters] = out["triggers"].get(scatters, 0) + 1
-        elif win > 0:
+            continue
+        if rabbits:
+            out["rabbit_spins"] += 1
+            out["rabbit_win"] += win
+        if win > 0:
             out["hits"] += 1
             out["win"] += win
             out["win_sq"] += win * win
@@ -116,16 +120,18 @@ def measure_natural(config, spins: int, threads: int) -> dict:
             "basegame_avg": sum(p["win"] for p in parts) / max(1, hits),
             "basegame_win_sq": sum(p["win_sq"] for p in parts) / n,
             "below_bet_of_hits": sum(p["below_bet"] for p in parts) / max(1, hits),
-            "cascades_per_spin": sum(p["cascades"] for p in parts) / n,
+            "rabbit_spins": sum(p["rabbit_spins"] for p in parts) / n,
+            "rabbit_rtp": sum(p["rabbit_win"] for p in parts) / n,
             "flops_per_spin": sum(p["flops"] for p in parts) / n,
+            "big_flop_share": sum(p["big_flops"] for p in parts) / max(1, sum(p["flops"] for p in parts)),
             "trigger_scatters": {str(k): v for k, v in sorted(triggers.items())},
         }
         r = result[mode]
         print(
             f"natural {mode}: free spins 1 in {1 / r['p_freegame']:.1f}, base win 1 in {1 / r['p_basegame']:.2f} "
             f"averaging {r['basegame_avg']:.3f}x (base value {r['p_basegame'] * r['basegame_avg']:.4f}), "
-            f"below the bet {r['below_bet_of_hits']:.1%} of hits, cascades per spin {r['cascades_per_spin']:.3f}, "
-            f"flops per spin {r['flops_per_spin']:.4f}, scatters at trigger {r['trigger_scatters']}"
+            f"below the bet {r['below_bet_of_hits']:.1%} of hits, rabbit 1 in {1 / r['rabbit_spins']:.2f} spins "
+            f"(RTP {r['rabbit_rtp']:.4f} of base value), big flops {r['big_flop_share']:.1%}, pillows at trigger {r['trigger_scatters']}"
         )
     with open(os.path.join(config.library_path, "natural.json"), "w", encoding="UTF-8") as f:
         json.dump(result, f, indent=1)
@@ -135,7 +141,7 @@ def measure_natural(config, spins: int, threads: int) -> dict:
 def feature_chunk(args) -> list:
     scatters, sessions, seed = args
     gamestate = GameState(GameConfig())
-    gamestate.betmode, gamestate.criteria = "bonus", "freegame"
+    gamestate.betmode, gamestate.criteria = "flop_time", "freegame"
     gamestate.config.wincap = 1e12  # measure the uncapped session; caps are applied when reading
     random.seed(seed)
     return [gamestate.run_natural_feature(scatters) for _ in range(sessions)]
@@ -170,70 +176,39 @@ def measure_feature(config, sessions: int, threads: int, only=None) -> dict:
             k = sum(1 for w in wins if w >= threshold)
             out[f"p_ge_{threshold}"] = {"count": k, "p": k / n}
         out["zero_win"] = sum(1 for w in wins if w == 0) / n
-        out["hops"] = round(sum(r["hops"] for r in rows) / n, 2)
-        out["flops"] = round(sum(r["flops"] for r in rows) / n, 2)
-        out["no_flop"] = round(sum(1 for r in rows if r["flops"] == 0) / n, 4)
         out["spins"] = round(sum(r["spins"] for r in rows) / n, 2)
-        out["retriggered"] = round(sum(1 for r in rows if r["spins"] > 12) / n, 4)
-        out["cells"] = round(sum(r["cells"] for r in rows) / n, 1)
-        tops = {}
+        out["retriggered"] = round(sum(1 for r in rows if r["spins"] > 10) / n, 4)
+        out["cells"] = round(sum(r["cells"] for r in rows) / n, 2)
+        out["big_flop_share"] = round(sum(r["big_flops"] for r in rows) / max(1, sum(r["flops"] for r in rows)), 4)
+        out["never_alone"] = round(sum(r["never_alone"] for r in rows) / n, 4)
+        out["wild_share"] = round(sum(r["wild_win"] for r in rows) / max(1e-9, sum(r["win"] for r in rows)), 4)
+        rabbits = {}
         for r in rows:
-            tops[r["top"]] = tops.get(r["top"], 0) + 1
-        out["top_cell"] = {str(k): round(v / n, 4) for k, v in sorted(tops.items())}
+            rabbits[r["rabbits"]] = rabbits.get(r["rabbits"], 0) + 1
+        out["rabbits_at_end"] = {str(k): round(v / n, 4) for k, v in sorted(rabbits.items())}
         result[str(scatters)] = out
         c = out["cap_25000"]
         print(
             f"feature {scatters} scatters ({out['rabbits']} rabbits), {n} sessions: mean {c['mean']}x -> price {c['price']}x, "
             f"median {c['median_of_cost']}, pays back {c['pays_back_cost']:.1%}, under a tenth {c['below_tenth_of_cost']:.1%}; "
             + ", ".join(f">={t}: {out[f'p_ge_{t}']['count']}" for t in (5000, 10000, 25000, 50000))
-            + f"; hops {out['hops']}, flops {out['flops']}, no flop {out['no_flop']:.1%}, spins {out['spins']}, "
-            f"retriggered {out['retriggered']:.1%}, cells {out['cells']}, zero {out['zero_win']:.2%}"
+            + f"; spins {out['spins']}, retriggered {out['retriggered']:.1%}, cells {out['cells']}, "
+            f"never alone {out['never_alone']:.1%}, via rabbits {out['wild_share']:.1%}, zero {out['zero_win']:.2%}, "
+            f"rabbits at end {out['rabbits_at_end']}"
         )
     with open(os.path.join(config.library_path, "feature.json"), "w", encoding="UTF-8") as f:
         json.dump(result, f, indent=1)
     return result
 
 
-def forced_chunk(args) -> dict:
-    forced, boards, seed = args
-    gamestate = GameState(GameConfig())
-    gamestate.betmode, gamestate.criteria = "base", "freegame"
-    random.seed(seed)
-    counts = {}
-    for _ in range(boards):
-        gamestate.reset_book()
-        gamestate.force_special_board("scatter", forced)
-        gamestate.reveal_hop()
-        gamestate.run_tumbles()
-        final = gamestate.count_special_symbols("scatter")
-        counts[final] = counts.get(final, 0) + 1
-    return counts
-
-
-def measure_forced(config, boards: int, threads: int) -> None:
-    """How many scatters a board forced to show 3, 4 or 5 at the reveal ends its cascades with."""
-    GameState(config)
-    per = boards // threads
-    for forced in (3, 4, 5):
-        with Pool(threads) as pool:
-            parts = pool.map(forced_chunk, [(forced, per, 15485863 * (i + 1) + forced) for i in range(threads)])
-        counts = {}
-        for p in parts:
-            for k, v in p.items():
-                counts[k] = counts.get(k, 0) + v
-        n = sum(counts.values())
-        print(f"forced {forced}: " + ", ".join(f"{k}: {v / n:.4%}" for k, v in sorted(counts.items())))
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--sims", type=int, default=None, help="simulations per mode (default: 200k spin modes, 100k buy modes)")
+    parser.add_argument("--sims", type=int, default=None, help="simulations per mode (default: 300k spin modes, 200k buy modes)")
     parser.add_argument("--modes", nargs="+", default=MODES)
     parser.add_argument("--raw", action="store_true", help="only create books")
     parser.add_argument("--skip-sims", action="store_true", help="reuse the books already in library/")
     parser.add_argument("--natural", type=int, default=None, help="only measure this many unforced base spins per mode")
     parser.add_argument("--feature", type=int, default=None, help="only measure this many unforced Flop Time sessions per trigger size")
-    parser.add_argument("--forced", type=int, default=None, help="only measure this many forced reveals per scatter count")
     parser.add_argument("--scatters", type=int, nargs="+", default=None, help="with --feature: only these trigger sizes")
     parser.add_argument("--threads", type=int, default=10)
     args = parser.parse_args()
@@ -245,13 +220,11 @@ if __name__ == "__main__":
     config = GameConfig()
     gamestate = GameState(config)
 
-    if args.natural is not None or args.feature is not None or args.forced is not None:
+    if args.natural is not None or args.feature is not None:
         if args.natural is not None:
             measure_natural(config, args.natural, num_threads)
         if args.feature is not None:
             measure_feature(config, args.feature, num_threads, args.scatters)
-        if args.forced is not None:
-            measure_forced(config, args.forced, num_threads)
         sys.exit(0)
 
     if not args.skip_sims:

@@ -1,5 +1,5 @@
 {
- "_note": "Design targets for Floppy Rabbit (MATH.md). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. First set on 2026-11-24 from the design model; reset the same day from unforced SDK measurements (run.py --natural, --feature) after the certain flop before the 7th free spin was added and the bonus became a 110x buy, before the full simulation was read.",
+ "_note": "Design targets for Floppy Rabbit, Flop Wild (MATH.md). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-11-28 from the fast design model (design_model.py), before any SDK code; replaces the Hop & Flop targets (commit 5c63c18). Prices of bonus and fluffle are design guesses until the SDK sample gives their natural value.",
  "base": {
   "rtp": [
    0.9665,
@@ -10,31 +10,31 @@
    1
   ],
   "std": [
-   23,
-   32
+   22,
+   40
   ],
-  "_std": "player-count profile on Engine (27-30)",
+  "_std": "Accepted by the user 2026-11-30 at 24.9: a heavier Flop Time tail raised the std but cut the bonus buy's pay-back to 12-15%. Mass-player profile: Charon 27.5, Lazy Vampire 36.5",
   "hit": [
-   0.35,
-   0.43
+   0.29,
+   0.35
   ],
   "feature_every": [
-   335,
+   320,
    380
   ],
-  "_feature_every": "the reels give 1 in 346.5 unforced; the solved rate should sit within about 5% of it",
+  "_feature_every": "the model reels give 1 in 302 unforced; reels are to be built so the solved rate sits within about 5% of the natural one",
   "feature_avg_win": [
-   108,
-   118
+   130,
+   150
   ],
-  "_feature_avg_win": "natural mix of one, two and three rabbits: about 113x",
+  "_feature_avg_win": "natural mix of one, two and three rabbits: about 140x in the model",
   "base_rtp": [
-   0.62,
-   0.67
+   0.55,
+   0.61
   ],
   "feature_rtp_share": [
-   0.3,
-   0.36
+   0.37,
+   0.43
   ],
   "max_win": [
    25000,
@@ -44,13 +44,13 @@
    2000000,
    9000000
   ],
-  "_max_win_every": "Engine: more often than 1 in 10,000,000, kept 10% clear of it; unforced sessions give about 1 in 7.4 million",
   "win_below_cost_of_hits": [
    null,
-   0.55
-  ]
+   0.6
+  ],
+  "_win_below_cost_of_hits": "ways boards give many small wins; no Engine limit, reported"
  },
- "ante": {
+ "pillow_hunt": {
   "rtp": [
    0.9665,
    0.967
@@ -61,93 +61,94 @@
   ],
   "std": [
    null,
-   57
+   60
   ],
-  "_std": "Engine's cap is 60; 5% margin",
   "feature_every": [
-   44,
-   56
+   52,
+   68
   ],
-  "_feature_every": "about 7 times the base rate",
+  "_feature_every": "3 x RTP = base part + k x feature part gives k of about 5.9, Flop Time about 1 in 60",
   "max_win": [
    25000,
    25000
-  ],
-  "max_win_every": [
-   null,
-   9000000
   ]
  },
- "bonus": {
+ "flop_spin": {
   "rtp": [
    0.9665,
    0.967
   ],
   "cost": [
-   110,
-   110
+   2.3,
+   2.3
   ],
-  "std": [
-   null,
-   57
+  "hit": [
+   0.6,
+   0.72
   ],
-  "pays_back_cost": [
-   0.21,
-   null
+  "feature_every": [
+   320,
+   380
   ],
-  "median_of_cost": [
-   0.36,
-   null
-  ],
-  "below_tenth_of_cost": [
-   null,
-   0.18
-  ],
-  "_shape": "unforced sessions: 21.9% / 0.38 / 16.1%",
   "max_win": [
    25000,
    25000
   ],
-  "max_win_every": [
-   null,
-   9000000
-  ]
+  "_note": "added 2026-11-30: at least one rabbit on every base spin; natural value 1.820 + Flop Time 0.396 = 2.216 -> 2.29x"
  },
- "double": {
+ "flop_time": {
   "rtp": [
    0.9665,
    0.967
   ],
   "cost": [
-   250,
-   250
+   130,
+   150
   ],
-  "_cost": "natural value / RTP = 247, to the nearest 5 above",
-  "std": [
-   null,
-   57
-  ],
+  "_cost": "price follows value: model average 133.7x / 0.967 = 138x",
   "pays_back_cost": [
-   0.2,
+   0.18,
    null
   ],
   "median_of_cost": [
-   0.35,
+   0.5,
    null
   ],
   "below_tenth_of_cost": [
    null,
-   0.17
+   0.08
+  ],
+  "max_win": [
+   25000,
+   25000
+  ]
+ },
+ "snuggle": {
+  "rtp": [
+   0.9665,
+   0.967
+  ],
+  "cost": [
+   225,
+   245
+  ],
+  "pays_back_cost": [
+   0.15,
+   null
+  ],
+  "median_of_cost": [
+   0.5,
+   null
+  ],
+  "below_tenth_of_cost": [
+   null,
+   0.05
   ],
   "max_win": [
    25000,
    25000
   ],
-  "max_win_every": [
-   null,
-   9000000
-  ],
-  "_shape": "unforced sessions: 21.4% / 0.375 / 15.5%"
+  "_note": "added 2026-11-30: 4 pillows, two rabbits, x2 from the start; natural 227.2x / 0.967 = 235x"
  },
  "fluffle": {
   "rtp": [
@@ -155,34 +156,25 @@
    0.967
   ],
   "cost": [
-   500,
-   500
+   950,
+   1000
   ],
-  "_cost": "natural value / RTP = 492; 500x keeps the full $1,000 bet template",
-  "std": [
-   null,
-   57
-  ],
+  "_cost": "model average 941x / 0.967 = 973x; proposed 1,000x by strengthening the feature, not the weights. 1,000x caps the base bet at $500",
   "pays_back_cost": [
-   0.19,
+   0.24,
    null
   ],
   "median_of_cost": [
-   0.31,
+   0.65,
    null
   ],
   "below_tenth_of_cost": [
    null,
-   0.2
+   0.03
   ],
   "max_win": [
    25000,
    25000
-  ],
-  "max_win_every": [
-   null,
-   9000000
-  ],
-  "_shape": "unforced sessions: 20.2% / 0.33 / 18.1%"
+  ]
  }
 }

@@ -2,22 +2,22 @@ from game_executables import GameExecutables
 
 
 class GameStateOverride(GameExecutables):
-    """Extend the universal state with the footprint grid and the rabbits."""
+    """Extend the universal state with the sleeping rabbits and the counters."""
 
     def reset_book(self):
         super().reset_book()
-        self.tumble_win = 0
-        self.hop_count = 0
-        self.flop_count = 0
-        self.cascade_count = 0
         self.trigger_scatters = 0
-        # Footprints belong to one round: the base game starts every round with a clear board.
-        self.reset_footprints()
+        self.start_rabbits = 0
+        self.flop_count = 0
+        self.big_flop_count = 0
+        self.never_alone_count = 0
+        self.extra_rabbit_count = 0
+        self.wild_win = 0.0
+        self.reset_rabbits()
 
     def reset_fs_spin(self):
         super().reset_fs_spin()
-        # Flop Time starts from a clear board and keeps its footprints until it ends.
-        self.reset_footprints()
+        self.reset_rabbits()
 
     def assign_special_sym_function(self):
         self.special_symbol_functions = {}
@@ -31,12 +31,6 @@ class GameStateOverride(GameExecutables):
                 self.repeat = True
 
             if conditions["force_freegame"] and not (self.triggered_freegame):
-                self.repeat = True
-
-            # A bought round shows exactly the scatters its mode names, so it brings exactly
-            # that mode's rabbits: a board whose cascades drop another scatter in is drawn again.
-            exact = conditions.get("exact_scatters")
-            if exact is not None and self.trigger_scatters != exact:
                 self.repeat = True
 
             # A round outside the "0" category always pays something.

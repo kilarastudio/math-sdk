@@ -1,47 +1,57 @@
-"""Cluster pays evaluated through the footprint grid."""
+"""Ways pays where ways through a sleeping rabbit are paid times the Fluffle."""
 
 from src.executables.executables import Executables
-from src.calculations.cluster import Cluster
 
 
 class GameCalculations(Executables):
     """Game specific calculations for Floppy Rabbit."""
 
-    def evaluate_clusters_with_footprints(self) -> dict:
-        """Pay every cluster of 5+ like symbols, multiplied by the sum of the footprints under it.
+    def evaluate_ways_fluffle(self, fluffle: int) -> dict:
+        """Pay every symbol on reel 1 that runs 3+ reels left to right, wilds substituting.
 
-        A cluster with no footprint under it pays 1x.
+        Per symbol: pay x (ways without a wild + fluffle x ways through at least one wild).
+        A wild never stands on reel 1, so every way starts on a paying symbol.
         """
-        clusters = Cluster.get_clusters(self.board, "wild")
+        board = self.board
         return_data = {"totalWin": 0, "wins": []}
-        total_win = 0.0
-        for sym in clusters:
-            for cluster in clusters[sym]:
-                size = len(cluster)
-                if (size, sym) not in self.config.paytable:
-                    continue
-                footprint_sum = sum(self.footprints[reel][row] for reel, row in cluster)
-                cluster_mult = max(footprint_sum, 1)
-                base_win = self.config.paytable[(size, sym)]
-                win = base_win * cluster_mult
-                total_win += win
-                positions = [{"reel": reel, "row": row} for reel, row in cluster]
-                overlay = Cluster.get_central_cluster_position(positions)
-                return_data["wins"].append(
-                    {
-                        "symbol": sym,
-                        "clusterSize": size,
-                        "win": win,
-                        "positions": positions,
-                        "meta": {
-                            "globalMult": 1,
-                            "clusterMult": cluster_mult,
-                            "winWithoutMult": base_win,
-                            "overlay": {"reel": overlay[0], "row": overlay[1]},
-                        },
-                    }
-                )
-                for reel, row in cluster:
-                    self.board[reel][row].explode = True
-        return_data["totalWin"] = total_win
+        total = 0.0
+        seen = []
+        for cell in board[0]:
+            sym = cell.name
+            if sym in seen or sym in ("W", "S"):
+                continue
+            seen.append(sym)
+            kind, ways_all, ways_plain = 0, 1, 1
+            positions = []
+            for reel, column in enumerate(board):
+                same = [row for row, s in enumerate(column) if s.name == sym]
+                wild = [row for row, s in enumerate(column) if s.name == "W"]
+                if not same and not wild:
+                    break
+                kind += 1
+                ways_all *= len(same) + len(wild)
+                ways_plain *= len(same)
+                positions += [{"reel": reel, "row": row} for row in sorted(same + wild)]
+            if (kind, sym) not in self.config.paytable:
+                continue
+            pay = self.config.paytable[(kind, sym)]
+            ways_wild = ways_all - ways_plain
+            base_win = round(pay * ways_all, 2)
+            win = round(pay * (ways_plain + fluffle * ways_wild), 2)
+            total += win
+            return_data["wins"].append(
+                {
+                    "symbol": sym,
+                    "kind": kind,
+                    "win": win,
+                    "positions": positions,
+                    "meta": {
+                        "ways": ways_all,
+                        "fluffleWays": ways_wild,
+                        "globalMult": fluffle if ways_wild else 1,
+                        "winWithoutMult": base_win,
+                    },
+                }
+            )
+        return_data["totalWin"] = round(total, 2)
         return return_data

@@ -10,13 +10,9 @@ class GameState(GameStateOverride):
         self.repeat = True
         while self.repeat:
             self.reset_book()
-            self.draw_board()
-            self.reveal_hop()
-            self.run_tumbles()
+            self.play_base_board()
 
-            self.set_end_tumble_event()
             self.win_manager.update_gametype_wins(self.gametype)
-
             if self.check_fs_condition() and self.check_freespin_entry():
                 self.run_freespin_from_base()
 
@@ -27,31 +23,39 @@ class GameState(GameStateOverride):
             self.record({"tail_attempts": self.tail_attempts})
         self.imprint_wins()
 
-    def run_natural_spin(self) -> tuple:
-        """One unconditioned base spin, for measuring what the reels do on their own (run.py --natural).
+    def play_base_board(self):
+        """Reveal, let every rabbit fall (wild x1, gone after the spin), pay."""
+        self.draw_board(emit_event=False)
+        self.land_extra_rabbits()
+        self.reveal()
+        self.rabbits_fall(self.new_rabbits(), sleep=False)
+        self.evaluate_ways_board()
 
-        Returns (base win, scatters on the final board). Needs a betmode and a base game criteria
-        to be set; it writes no book.
-        """
+    def run_natural_spin(self) -> tuple:
+        """One unconditioned base spin (run.py --natural). Returns (base win, pillows, rabbits)."""
         self.reset_book()
         self.create_board_reelstrips()
-        self.reveal_hop()
-        self.run_tumbles()
-        return self.win_manager.running_bet_win, self.count_special_symbols("scatter")
+        self.land_extra_rabbits()
+        landing = self.new_rabbits()
+        self.rabbits_fall(landing, sleep=False)
+        self.win_data = self.evaluate_ways_fluffle(1)
+        return self.win_data["totalWin"], self.count_special_symbols("scatter"), len(landing)
 
     def run_natural_feature(self, scatters: int) -> dict:
-        """One unconditioned Flop Time session as `scatters` would trigger it (run.py --feature)."""
+        """One unconditioned Flop Time session as `scatters` pillows would trigger it (run.py --feature)."""
         self.reset_book()
         self.trigger_scatters = scatters
         self.tot_fs = self.config.freespin_triggers[self.config.basegame_type][scatters]
         self.run_freespin()
         return {
             "win": self.win_manager.running_bet_win,
-            "hops": self.hop_count,
-            "flops": self.flop_count,
+            "rabbits": len(self.asleep),
+            "cells": len(self.body),
             "spins": self.fs,
-            "top": max(max(reel) for reel in self.footprints),
-            "cells": sum(1 for reel in self.footprints for value in reel if value),
+            "flops": self.flop_count,
+            "big_flops": self.big_flop_count,
+            "never_alone": self.never_alone_count,
+            "wild_win": self.wild_win,
         }
 
     def run_freespin(self):
@@ -59,29 +63,18 @@ class GameState(GameStateOverride):
         self.enter_rabbits()
         while self.fs < self.tot_fs and not self.wincap_triggered:
             self.update_freespin()
-            self.draw_board()
-            self.rabbits_act(allow_flop=True, sure_flop=self.fs in self.config.fs_sure_flop_spins)
-            self.run_tumbles()
+            self.draw_board(emit_event=False)
+            self.apply_sleepers()
+            self.reveal()
+            landing = self.new_rabbits()
+            self.rabbits_fall(landing, sleep=True)
+            extra = self.never_alone()
+            if extra:
+                self.rabbits_fall(extra, sleep=True, guaranteed=True)
+            self.evaluate_ways_board()
 
-            self.set_end_tumble_event()
             self.win_manager.update_gametype_wins(self.gametype)
-
             if self.check_fs_condition():
                 self.update_fs_retrigger_amt()
 
         self.end_freespin()
-
-    def run_tumbles(self):
-        """Evaluate and tumble until the board stops paying; the rabbits act after every winning cascade."""
-        in_free_spins = self.gametype == self.config.freegame_type
-        flop_from = self.config.base_flop_from_cascade
-        cascade = 0
-        self.get_clusters_update_wins()
-        self.emit_tumble_win_events()
-        while self.win_data["totalWin"] > 0 and not (self.wincap_triggered):
-            self.tumble_game_board()
-            cascade += 1
-            self.cascade_count += 1
-            self.rabbits_act(allow_flop=in_free_spins or cascade >= flop_from)
-            self.get_clusters_update_wins()
-            self.emit_tumble_win_events()

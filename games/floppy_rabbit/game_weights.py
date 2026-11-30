@@ -12,7 +12,7 @@ every book keeps the frequency the reels give it. Nothing is placed by hand, the
   rare range, up to the max win, without changing its weight.
 * The one free number per spin mode is how often free spins trigger. It is solved so the mode
   returns its RTP at its cost, and should land next to the natural rate in base.
-  In ante it is what the higher cost buys.
+  In pillow_hunt it is what the higher cost buys.
 * A bought mode is all free spins; its cost is their natural average / RTP, and the small
   remainder is closed by a smooth power tilt w ~ (1 + win) ** theta.
 
@@ -28,7 +28,7 @@ SCALE = 2**50  # total weight per mode; integer weights must fit in uint64
 # weights to integers can never put a mode above it (the result still reads 96.70%).
 RTP_MARGIN = 0.00002
 # Spin modes and the mode whose unforced base game they play.
-SPIN_MODES = {"base": "base", "ante": "base"}
+SPIN_MODES = {"base": "base", "pillow_hunt": "base", "flop_spin": "flop_spin"}
 
 
 def read_books(library_path: str, mode: str) -> list:

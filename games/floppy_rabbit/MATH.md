@@ -1,236 +1,282 @@
-# Floppy Rabbit: desain math
+# Floppy Rabbit: desain math (Flop Wild)
 
-Status: disimulasikan 2026-11-24, 200.000 ronde per mode spin (base, ante) dan 100.000 per mode
-beli (bonus, double, fluffle). Disetujui pengguna 2026-11-24. Belum diunggah ke Studio.
+Status: **dibangun dan diukur di SDK, 2026-11-30.** Desain (2026-11-28) dari model cepat
+`design_model.py`; pengguna menyetujui desain dan lima pilihan lead pada 2026-11-30. Kode SDK di
+folder ini sekarang Flop Wild. Kolom "SDK 30 Nov" di tabel target diukur dari paket terbit:
+300.000 buku per mode putar (base, pillow_hunt, flop_spin), 200.000 per mode beli, ditambah 20.000.000 spin base
+tanpa paksaan (`run.py --natural`). Bobot alami (`game_weights.py`), bukan optimizer Rust.
+Semua 1.500.000 buku (enam mode) lolos `verify_books.py` (pemutar ulang aturan yang independen dari kode
+game). Belum di-commit, belum di-upload.
 
-Aturan lengkap ada di `readme.txt`. Target yang dibaca mesin ada di `math_targets.json`.
+Lembar ini menggantikan desain Hop & Flop (cluster 7×7, disetujui 2026-11-24). Lembar, kode dan
+buku lama ada di commit `5c63c18`.
 
 ## Ide dalam angka
 
-Cluster pays 7×7 dengan cascade, kerangka dengan pemain terbanyak di Engine. Yang khas adalah
-kelinci di atas papan dan dua aksinya:
+Papan ways 5×4 (1.024 ways), tanpa cascade. Kelinci fuzzy lop adalah satu-satunya wild, dan
+bentuknya adalah mekaniknya:
 
-- **Hop.** Kelinci melompat ke sel lain dan meninggalkan jejak 2× di sana. Jejak adalah
-  multiplier sel; cluster dibayar × jumlah jejak di bawahnya.
-- **Flop.** Kelinci rebah, dan **semua jejak di papan berlipat dua**. Hop menambah jumlah jejak,
-  Flop menaikkan nilainya.
-- **Flop Time** (free spins): jejak dan kelinci bertahan sepanjang sesi. 3 scatter membawa satu
-  kelinci, 4 scatter dua, 5 scatter tiga (**Fluffle**). Sebelum free spin ke-9 kelinci pasti
-  rebah, jadi tidak ada sesi tanpa Flop.
+- **Flop.** Kelinci mendarat di satu sel, lalu rebah ke kiri atau ke kanan. Sel yang tertimpa
+  badannya jadi wild: 2 sel (Flop) atau 3 sel (Big Flop, kaki belakang terjulur).
+- **Flop Time** (free spins): kelinci yang rebah tetap tidur sampai sesi selesai, dan kelinci baru
+  ikut tidur di sel yang kosong.
+- **Fluffle.** Setiap kelinci yang ikut tidur melipatgandakan multiplier: 1 kelinci ×1,
+  2 kelinci ×2, 3 kelinci ×4, 4 kelinci ×8. Ways yang lewat kelinci yang tidur dibayar × Fluffle.
+- **Tidak pernah tidur sendirian.** Kalau sampai free spin ke-5 kelinci awal masih sendirian,
+  satu kelinci pasti datang di spin itu.
 
-Menang besar datang dari Flop Time: beberapa Flop di atas papan yang sudah penuh jejak, sesi yang
-retrigger, dan sesi dua atau tiga kelinci.
+Menang besar datang dari Flop Time. Setiap kelinci baru menambah dua hal sekaligus: 2–3 sel wild
+dan satu lipatan Fluffle. Nilai spin tumbuh kira-kira 2^kelinci × luas wild. Di base game,
+kelinci yang rebah adalah mesin utamanya: separuh RTP base datang dari spin yang ada kelincinya.
 
-Kelas volatilitas: tinggi, profil pemain massal (std dev base 22,8). Pembanding di Engine
-(Engine Players dan Engine Insights, dibaca 16 Nov 2026; `reports/Riset Chill Capy 2026-11-16.md`):
+Kelas volatilitas: tinggi, profil pemain massal (std dev base sekitar 33). Pembanding di Engine
+Players:
 
-| Game | Aturan multiplier sel | RTP | Max win | Std dev |
-| --- | --- | --- | --- | --- |
-| Ganja Snail (Donut) | modifier melipatgandakan sel | 96,70% | 50.000× | 27,4 |
-| Midas Squares (Paperclip) | tidak dipublikasikan | 96,70% | 25.000× | 29,8 |
-| Candy Dash 2 (Paperclip) | sel yang meledak berlipat dua sampai 4.096× | 96,00% | 50.000× | 49,3 |
-| Stoned Pandas (Lucky Bastards) | sel yang menang naik satu level sampai 1.024× | 96,5% | 20.000× | 18,3 |
-| Floppy Rabbit | jejak dari Hop; Flop melipatgandakan seluruh papan, sampai 4.096× | 96,70% | 25.000× | 22,8 |
+| Game | Mekanik | RTP | Max win | Std dev | Dibaca |
+| --- | --- | --- | --- | --- | --- |
+| Lazy Vampire (Paperclip) | 6×5, 19 line; wild menutup satu reel, lengket di free spins, multiplier sampai ×1.000 | 96,70% | 50.000× | 36,5 | 28 Nov 2026: $36,5 jt turnover 30 hari, 86,8 rb pemain (no. 6) |
+| Charon (Daedalus) | 6 reel 3-5-5-5-5-3, 5.625 ways, tumble, wild aditif | 96,70% | 50.000× | 27,5 | 28 Nov 2026: $2,6 jt, 17,6 rb pemain |
+| Waylanders Forge (Valkyrie) | 4.096 ways | 98,00% | 80.085× | 91,8 | 12 Nov 2026 (profil petaruh besar, bukan target ini) |
+| Floppy Rabbit | 5×4, 1.024 ways; wild rebah menyamping 2–3 sel, lengket di Flop Time, Fluffle berlipat dua | 96,70% | 25.000× | ~33 (model) | — |
 
-Di game-game itu sel tumbuh karena menang di atasnya. Di sini sel tumbuh karena aksi maskot, dan
-satu aksi (Flop) menaikkan seluruh papan sekaligus.
+Pembanding terdekat adalah Lazy Vampire: wild lengket bermultiplier di free spins. Bedanya ada di
+tiga tempat. Wild Floppy Rabbit melebar menyamping dan hanya 2–3 sel. Multipliernya milik satu
+kawanan, bukan tiap wild. Multiplier itu naik karena jumlah kelinci, bukan karena nilai acak.
+Dari 643 profil game Engine (data 15 Nov), tidak ada yang menyebut wild yang melebar ke samping.
 
 ## Aturan yang menggerakkan math
 
-- Papan 7×7. Cluster 5+ simbol sama yang bersentuhan sisi; simbol menang hilang dan papan cascade.
-- Tujuh simbol bayar (4 tinggi, 3 rendah) dan scatter. Tanpa wild.
-- Paytable empat kolom: 5 / 6–8 / 9–12 / 13+. H1 membayar 5 / 12 / 25 / 60, L3 membayar
-  0,2 / 0,7 / 2,5 / 5.
-- Jejak: 2× → 4× → … sampai 4.096×. Cluster dibayar × **jumlah** jejak di sel-selnya (tanpa
-  jejak: ×1). Jejak menempel di posisi, tidak ikut jatuh.
-- Hop: kelinci pindah paling jauh dua sel ke segala arah; sel tujuan mendapat jejak 2×, atau
-  jejaknya berlipat dua.
-- Flop: kelinci tetap di tempat; semua jejak di papan berlipat dua.
-- Base: saat papan dibuka kelinci melompat sekali ke sel mana pun. Setelah tiap cascade menang
-  satu aksi: Hop, atau Flop (peluang 20%) mulai cascade kedua. Jejak dihapus tiap ronde.
-- Flop Time: 12 free spin di papan bersih; tiap kelinci mulai di sel acak dengan jejak 2×.
-  Sebelum tiap spin dievaluasi dan setelah tiap cascade menang, setiap kelinci beraksi sekali.
-  Sebelum free spin ke-9 kelinci pertama pasti rebah. 3+ scatter di dalam sesi menambah 5 spin.
-- Peluang Flop per aksi adalah bobot buku: 11,4% dengan satu kelinci, 4,9% per kelinci dengan
-  dua, 3,35% dengan tiga.
-- Ronde yang dibeli menampilkan tepat jumlah scatter modenya.
-- Batas menang 25.000× di semua mode; mencapainya mengakhiri ronde.
+- Papan 5 reel × 4 baris, 1.024 ways. Menang dari kiri ke kanan mulai reel 1, 3+ reel
+  berurutan. Bayaran = nilai per way × jumlah ways.
+- Delapan simbol bayar (H1–H4, L1–L4), wild kelinci (W), scatter bantal (S). Tanpa simbol lain.
+- Paytable per way (draf, disetel di tahap 3):
+
+  | Simbol | 3 | 4 | 5 |
+  | --- | --- | --- | --- |
+  | H1 | 0,2 | 0,5 | 1,0 |
+  | H2 | 0,2 | 0,4 | 0,8 |
+  | H3 | 0,1 | 0,3 | 0,6 |
+  | H4 | 0,1 | 0,2 | 0,5 |
+  | L1 | 0,1 | 0,2 | 0,4 |
+  | L2–L4 | 0,1 | 0,2 | 0,3 |
+
+  Semua nilai kelipatan 0,1, sedangkan jumlah ways dan Fluffle bilangan bulat. Jadi setiap bayaran
+  otomatis kelipatan 0,1× seperti yang diminta format Engine.
+- **Kelinci** hanya muncul di reel 2–5. Ia rebah ke kiri atau kanan sejauh 1 sel (Flop) atau
+  2 sel (Big Flop, sekitar 20%). Ia tidak pernah rebah ke reel 1, ke atas bantal, atau ke atas
+  kelinci lain. Kalau tidak ada ruang, ia tetap satu sel. Semua sel di bawah badannya wild. Arah
+  dan panjangnya ditentukan buku, bukan pemain.
+- **Base:** wild kelinci membayar ×1 dan hilang setelah spin.
+- **Flop Time:** 3 / 4 / 5 bantal → 10 free spin dengan 1 / 2 / 3 kelinci yang sudah tidur sejak
+  awal. Kelinci yang tidur tidak bergerak sampai sesi selesai. Kelinci baru mendarat di sel yang
+  tidak tertutup lalu ikut tidur.
+- **Fluffle** = 2^(kelinci tidur − 1), sampai ×256. Ways yang memakai paling sedikit satu sel
+  kelinci dibayar × Fluffle, ways lain ×1. Rumusnya per simbol:
+  bayaran × (ways tanpa wild + Fluffle × ways dengan wild).
+- **Tidak pernah tidur sendirian:** kalau Flop Time hanya punya satu kelinci, dan sampai free
+  spin ke-5 belum ada kelinci baru, satu kelinci pasti mendarat di spin itu. Aturan ini hanya
+  berlaku untuk sesi satu kelinci.
+- Retrigger: 3+ bantal di Flop Time menambah 5 spin.
+- Batas menang 25.000× di semua mode. Mencapainya mengakhiri ronde.
 
 ## Target
 
-Diukur dari lookup table terbitan. Sampel: 200.000 ronde (base), kecuali disebut lain.
+| Angka | Target | Alasan / sumber | Model 28 Nov | SDK 30 Nov |
+| --- | --- | --- | --- | --- |
+| RTP (semua mode) | 96,70% | Batas atas Engine; mayoritas game teratas | 96,7% | 96,698% semua mode |
+| Hit rate base | 29–35% | Patokan cluster/scatter 28–43%; ways tanpa cascade di bawahnya | 31,5% | 32,7% |
+| Kelinci di base | 1 dari 6–9 spin | Teaser maskot di base game | 1 dari 7,3 | 1 dari 6,8 |
+| Porsi RTP base dari spin berkelinci | 45–55% | Maskot adalah mesin base game | 52% | 53,1% |
+| Flop Time muncul | 1 dari 320–380 | Patokan 1 dari 200–450 | perlu 1 dari 351 | 1 dari 338,5 (alami 1 dari 346,5, 20 jt spin) |
+| Rata-rata menang Flop Time (campuran alami) | 130–150× | Mengikuti harga beli ~140× | 139,8× | 137,6× |
+| RTP base / Flop Time | 55–61% / 36–42% | Patokan 59/38 sampai 75/25 | 56,9% / 39,8% | 56,05% / 40,65% (porsi fitur 42,0%) |
+| Std dev base | 22–40 (semula 28–40, diubah 30 Nov) | Lazy Vampire 36,5, Charon 27,5, median Engine ~35 | ~33 | 25,05 |
+| Max win dan peluangnya | 25.000×, 1 dari 2–9 juta | Pedoman Engine: lebih sering dari 1 dari 10 juta | 1 dari ~2,8 juta | 1 dari 8,40 juta (58 buku 25.000×) |
+| Menang di bawah taruhan (dari semua hit) | ≤ 60%, dilaporkan | Tidak ada batas resmi; ways membuat banyak menang kecil | 57,8% | 57,6% |
+| ETL > 40×, base | < 0,9 | Batas risiko Engine | — | 0,414 |
+| Beli flop_time: balik modal / median / di bawah 10% harga | ≥ 18% / ≥ 0,5× / ≤ 8% | Sesi beli yang tidak terasa kosong | 19,1% / 0,58× / 4,5% | 19,3% / 0,59× / 3,5% |
+| Beli fluffle: sama | ≥ 24% / ≥ 0,65× / ≤ 3% | sama | 26,7% / 0,73× / 1,1% | 25,4% / 0,71× / 0,9% |
+| Harga pillow_hunt / flop_time / fluffle | 3× / 130–150× / 950–1.000× | Harga = nilai ÷ RTP | 3× / 138× / 973× | 3× / 139× / 1.000× |
+| Flop Time di pillow_hunt | 1 dari 52–68 | 3 × RTP | 1 dari 60 | 1 dari 58,7 (std 20,0) |
+| flop_spin: harga / hit / Flop Time | 2,3× / 60–72% / 1 dari 320–380 | Nilai alami 1,815 + 0,411 → 2,30× | — | 2,3× / 67,0% / 1 dari 340 (std 11,0; max win 1 dari 10,1 juta, 48 buku) |
+| snuggle: harga / balik modal / median / di bawah 10% | 225–245× / ≥ 15% / ≥ 0,5× / ≤ 5% | Nilai alami 229,9× → 237,7×; dimiringkan tipis (θ = −0,008) ke 235× | — | 235× / 15,8% / 0,54× / 3,1% |
 
-| Angka | Target | Alasan / sumber | Terukur |
-| --- | --- | --- | --- |
-| RTP (semua mode) | 96,70% | Batas atas Engine; mayoritas game teratas | 96,698% di kelima mode |
-| Hit rate base | 35–43% | Patokan cluster 32–35%; maskot butuh cascade untuk beraksi | 40,9% |
-| Flop Time muncul | 1 dari 335–380 | Angka reel sendiri: 1 dari 346,5 | 1 dari 362,9 |
-| Rata-rata menang Flop Time | 108–118× | Campuran satu, dua dan tiga kelinci | 113,1× |
-| RTP base / Flop Time | 62–67% / 30–36% | Patokan 59/38 sampai 75/25 | 65,5% / 31,2% |
-| Std dev base | 23–32 | Profil pemenang jumlah pemain (27–30) | **22,8 (meleset)** |
-| Max win dan peluangnya | 25.000×, 1 dari 2–9 juta | Pedoman Engine: lebih sering dari 1 dari 10 juta | 25.000×, 1 dari 8.133.955 |
-| Menang di bawah taruhan (dari semua hit) | ≤ 55%, dilaporkan | Tidak ada batas resmi | 45,4% |
-| ETL > 40×, base | < 0,9 | Batas risiko Engine | 0,290 |
-| Beli bonus: balik modal / median / di bawah 10% harga | ≥ 21% / ≥ 0,36× / ≤ 18% | Sesi tanpa paksaan sebelum simulasi penuh | 21,4% / 0,37× / 16,1% |
-| Beli double: sama | ≥ 20% / ≥ 0,35× / ≤ 17% | sama | 20,6% / **0,349× (meleset)** / 16,8% |
-| Beli fluffle: sama | ≥ 19% / ≥ 0,31× / ≤ 20% | sama | 19,4% / **0,305× (meleset)** / **20,1% (meleset)** |
+Penghitung dari buku (`analyze_books.py`, berbobot, `library/book_stats.json`):
 
-Empat dari 41 target di `math_targets.json` meleset, semuanya tipis; lihat "Risiko".
-
-Frekuensi Flop Time adalah satu-satunya angka yang diselesaikan agar RTP tepat. Di base ia 4,7%
-lebih jarang daripada yang diberikan reel tanpa paksaan (1 dari 362,9 lawan 1 dari 346,5 pada
-10 juta spin).
+- Big Flop: 18,8% dari semua rebah di base; di Flop Time lebih jarang (16% di flop_time, 11% di
+  fluffle), karena kelinci yang tidur menutup ruang.
+- Kelinci di akhir sesi flop_time: 2 kelinci 94,2%, 3 kelinci 4,2%, 4 kelinci 1,3%, 5+ 0,3%.
+  Sesi 4+ kelinci (1,6% sesi) membawa 27% RTP flop_time.
+- "Tidak pernah sendirian" terpakai di 95% sesi flop_time: kelinci kedua hampir selalu datang dari
+  aturan ini, di spin ke-5. Kelinci alami di Flop Time memang dibuat jarang tapi datang
+  bergerombol (tumpukan 3 di reel), karena dari gerombolan itulah ekor 25.000× datang.
+- 99,5% menang Flop Time lewat ways yang memakai sel kelinci.
+- Retrigger: 2,4% sesi base, 2,6% sesi flop_time. Spin per sesi rata-rata 10,1.
+- Sel tertutup kelinci di akhir sesi: 4,5 (flop_time), 6,6 (fluffle).
 
 ## Anggaran
 
 Semua dalam kelipatan taruhan dasar.
 
-- Spin base yang tidak memicu Flop Time: menang 1 dari 2,46 spin, rata-rata 1,61× → 0,655.
-- Flop Time: 113,1× ÷ 362,9 → 0,312. Jumlah: 0,655 + 0,312 = 0,967.
-- Max win ada di dalam porsi Flop Time: 25.000 ÷ 8.133.955 = 0,0031.
-- Campuran kelinci di sesi alami: satu 95,53% (28,2 poin RTP), dua 4,32% (2,9 poin), tiga 0,15%
-  (0,2 poin).
-- Bonus: sesi alami 106,93× ÷ 0,967 = 110,6× → harga 110× (koreksi bobot θ = −0,0025).
-- Double: 247,16× ÷ 0,967 = 255,6× → harga 250× (θ = −0,0101).
-- Fluffle: 498,28× ÷ 0,967 = 515,3× → harga 500× (θ = −0,0127).
-- Ante 3×: 3 × 0,967 = 2,901 = bagian base + Flop Time 113,1× sebanyak 1 dari 50,3 (7,2× lebih
-  sering).
+- Spin base tanpa Flop Time: 0,569, terdiri dari 0,275 dari spin tanpa kelinci dan 0,294 dari
+  spin dengan kelinci (1 dari 7,3 spin, rata-rata 2,2×).
+- Flop Time: campuran alami 95,7% tiga bantal (135,2×), 4,2% empat bantal (216,9×), 0,15% lima
+  bantal (940,2×) → 139,8×. Agar RTP tepat 96,7%: 139,8 ÷ 351 = 0,398.
+- Jumlah: 0,569 + 0,398 = 0,967. Reel model memberi Flop Time 1 dari 302, jadi bantal di reel
+  dibuat sekitar 14% lebih jarang di tahap 3, supaya bobot tidak perlu memaksa.
+- Max win ada di dalam porsi Flop Time: 25.000 ÷ 2,8 juta = 0,009.
+- **Bonus** (3 bantal): rata-rata 133,7× ÷ 0,967 = **138×**.
+- **Fluffle** (5 bantal): rata-rata 941× ÷ 0,967 = **973×**. Usul: dibulatkan ke 1.000× dengan
+  menguatkan fitur sedikit (misalnya Big Flop lebih sering di mode itu), bukan dengan bobot.
+- **Ante 3×:** 3 × 0,967 = 2,901 = 0,569 + k × 0,398 → k = 5,9. Flop Time sekitar 1 dari 60.
 
 ## Mode
 
-| Mode | Harga | Yang berubah bagi pemain | RTP | Balik modal | Median | Di bawah 10% harga | Max win |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| base | 1× | Permainan normal | 96,698% | 22,3% | 0 | — | 1 dari 8.133.955 |
-| ante | 3× | Flop Time sekitar 7× lebih sering (1 dari 50) | 96,698% | 7,7% | 0 | — | 1 dari 1.127.174 |
-| bonus | 110× | Langsung Flop Time, 3 scatter: satu kelinci | 96,698% | 21,4% | 0,37× harga | 16,1% | 1 dari 26.217 |
-| double | 250× | Flop Time, 4 scatter: dua kelinci | 96,698% | 20,6% | 0,35× harga | 16,8% | 1 dari 4.013 |
-| fluffle | 500× | Flop Time, 5 scatter: tiga kelinci | 96,698% | 19,4% | 0,30× harga | 20,1% | 1 dari 896 |
+Harga terukur di SDK: flop_time 139× (nilai alami 134,4× ÷ 0,967 = 139,0×, tanpa kemiringan bobot),
+fluffle 1.000× (nilai alami 989,2× ÷ 0,967 = 1.023×; bobot dimiringkan tipis, θ = −0,032, ke
+rata-rata 967×, supaya taruhan dasar maksimum tetap $500). Ante 3×.
 
-Lima mode. Buku mode ante sama dengan buku mode base (aturan dan seed sama); yang berbeda hanya
-bobotnya.
+Draf di bawah dari lembar 28 Nov:
 
-Scatter saat papan pemicu dibuka di mode base ditarik dengan bobot 96.414 / 3.476 / 110 untuk
-3 / 4 / 5, supaya jumlah akhirnya setelah cascade sama dengan permainan tanpa paksaan: 95,53% /
-4,33% / 0,14% (10 juta spin, 28.860 pemicu; 600.000 papan paksaan per jumlah).
+| Mode | Harga | Yang berubah bagi pemain | Harga dari | RTP | Balik modal (model) |
+| --- | --- | --- | --- | --- | --- |
+| base | 1× | Permainan normal | — | 96,70% | — |
+| ante | 3× | Flop Time sekitar 6× lebih sering (1 dari 60) | 3 × RTP | 96,70% | — |
+| bonus | ~140× | Langsung Flop Time, 3 bantal: satu kelinci, dan ia tidak akan tidur sendirian | 133,7 ÷ 0,967 | 96,70% | 19,1% |
+| fluffle | ~1.000× | Flop Time, 5 bantal: tiga kelinci sudah tidur, Fluffle ×4 sejak spin pertama | 941 ÷ 0,967 (+3% dari fitur) | 96,70% | 26,7% |
+
+Empat mode. Mode empat bantal (dua kelinci, ×2) bernilai 217×, terlalu dekat dengan bonus untuk
+jadi anak tangga yang berarti, jadi tidak dijual. Ia tetap terjadi secara alami di base.
+
+**Batas taruhan.** Engine membatasi harga mode × taruhan dasar ≤ $500.000 (tanpa kelas risiko
+yang gagal). Fluffle 1.000× berarti taruhan dasar maksimum $500, bukan $1.000 seperti Hop & Flop.
+Lazy Vampire (Special X 1.000×) dan Charon (Last Crossing 1.000×) memilih hal yang sama.
+
+## Mode tambahan (usulan 30 Nov; pengguna memilih Flop Spin dan Snuggle)
+
+Pengguna meminta lebih banyak mode, aktif dan beli. Pola di game pembanding (catatan di
+`reports/review/reference-games`): Mad Scientist 2 (ways, wild reel 2–5, wild lengket di beli)
+punya bonus hunt 3×, premium hunt 10×, fitur-setiap-spin 15× dan beli 100/250/500×; Clean
+Getaway, Santa's Hangover dan Rabbit Heist memakai pola yang sama ("X every spin" 10–50×, tangga
+beli 100–300×). Game teratas Engine punya 5–8 mode.
+
+Nilai alami di bawah diukur di SDK dengan reel terkunci (`scratchpad` probe, 1 juta spin per mode
+putar, 100.000 sesi per Flop Time). Harga = nilai ÷ 0,967.
+
+| Mode (id) | Jenis | Aturan yang berubah | Nilai alami | Harga | Catatan |
+| --- | --- | --- | --- | --- | --- |
+| base | — | — | — | 1× | ada |
+| ante (kini pillow_hunt) | aktif | Flop Time ~6× lebih sering (1 dari 59) | — | 3× | ada |
+| flop_spin | aktif | Setiap spin minimal 1 kelinci mendarat (base, ×1) | 1,820 + Flop Time 0,396 | **2,3×** | hit 67%, 27% menang di bawah taruhan |
+| big_flop_spin | aktif | Setiap spin minimal 2 kelinci | 6,243 + 0,404 | **6,9×** | hit 85%, hampir semua menang di atas taruhan |
+| fluffle_hunt | aktif | Flop Time 1 dari ~28 dan selalu mulai dengan satu kelinci tambahan (3 bantal → 2) | 0,556 + 255,7 ÷ 28 | **10×** | premium hunt |
+| bonus (kini flop_time) | beli | 3 bantal, 1 kelinci | 134,4 | 139× | ada |
+| snuggle | beli | 4 bantal, 2 kelinci, ×2 sejak awal | 227,2 | **235×** | balik modal 15,8%, median 0,54× |
+| fluffle | beli | 5 bantal, 3 kelinci, ×4 | 989 | 1.000× | ada |
+
+Opsi lain yang diukur dan tidak diusulkan: 3 kelinci setiap spin (17,6×, hit 93%, sangat
+kalem untuk harganya); Flop Time 12 spin dengan 1 kelinci (191×, terlalu dekat dengan bonus);
+mulai dengan 4 kelinci (4.122×, menurunkan taruhan maksimum ke $121); beli misteri 3/4/5 bantal
+(~207×, menumpuk dengan snuggle).
+
+Konsekuensi: delapan mode. Harga tertinggi tetap 1.000×, jadi taruhan maksimum tetap $500.
+Mode aktif dan fluffle_hunt butuh buku sendiri (aturannya berbeda), jadi simulasi bertambah
+sekitar 15 menit. Frontend butuh tiga kartu mode aktif dan satu kartu beli baru; mode di atas 2×
+butuh konfirmasi (pedoman Engine).
 
 ## Di mana varians tinggal
 
-Di Flop. Sesi satu kelinci rata-rata punya 16,4 Hop dan 3,1 Flop; jejak yang sudah ada saat Flop
-terjadi berlipat dua semuanya. Flop pasti sebelum spin ke-9 memberi setiap sesi satu lipatan atas
-papan yang sudah terisi; Flop acak dan retrigger (14% sesi) membawa ekor.
+Di Fluffle. Jumlah kelinci di akhir sesi tiga bantal: 2 kelinci 95,3%, 3 kelinci 3,3%,
+4 kelinci 1,1%, 5+ kelinci 0,4%. Sesi biasa berjalan dengan ×2 setelah kelinci kedua datang.
+Ekornya datang dari sesi yang kelincinya datang awal dan bergerombol: di Flop Time kelinci sering
+mendarat berdua di satu reel, lalu rebah ke baris yang berbeda. Hasilnya, satu spin bisa menambah
+dua lipatan.
 
-Diukur dari buku terbitan (`analyze_books.py`, `library/book_stats.json`):
+Bentuk sesi bonus (model, 300.000 sesi): median 0,58× harga, 90% sesi di bawah 1,33× harga,
+1 dari 550 sesi ≥ 5.000×, 1 dari 10.000 sesi 25.000×.
 
-| Penghitung | base | bonus | double | fluffle |
-| --- | --- | --- | --- | --- |
-| Cascade menang per papan | 0,52 | 0,52 | 0,51 | 0,51 |
-| Ronde dengan menang base yang kena jejak | 7,7% (1 dari 13) | — | — | — |
-| Ronde dengan Flop di base | 2,2% | — | — | — |
-| Porsi RTP yang lewat jejak | 50,8% | 97,1% | 99,4% | 99,8% |
-| Spin yang dimainkan per sesi | 12,8 | 12,8 | 12,8 | 12,8 |
-| Sesi yang retrigger | 14,2% | 13,8% | 13,5% | 13,5% |
-| Hop per sesi | 17,4 | 16,4 | 36,2 | 55,6 |
-| Flop per sesi | 3,09 | 3,12 | 2,85 | 2,91 |
-| Sesi tanpa Flop | 0% | 0% | 0% | 0% |
-| Sel berjejak di akhir sesi | 14,4 | 13,8 | 25,2 | 32,8 |
-
-Jejak terbesar di akhir sesi bonus: 32× paling sering (26,9%), 16× 23,9%, 64× 19,9%, 128× 11,1%,
-8× 10,0%, 256× 5,0%, 512× 1,9%, 1.024×+ 1,1%. Di fluffle: 128× 23,3%, 64× 23,1%, 256× 16,8%,
-4.096× 1,7%.
-
-Ekor distribusi mode base, tanpa celah (peluang turun terus dari pita ke pita):
-
-| Rentang menang | Peluang | Porsi RTP |
-| --- | --- | --- |
-| 500–1.000× | 1 dari 16.429 | 4,3% |
-| 1.000–2.000× | 1 dari 45.103 | 3,2% |
-| 2.000–5.000× | 1 dari 114.636 | 2,7% |
-| 5.000–10.000× | 1 dari 491.613 | 1,4% |
-| 10.000–25.000× | 1 dari 1.192.980 | 1,4% |
-| di antaranya tepat 25.000× | 1 dari 8.133.955 | 0,3% |
-
-Tidak ada ronde yang dipaksa ke max win dan tidak ada reel khusus untuk mencapainya. Rentang
-12.500–25.000× lebih sering daripada max win di semua mode (base: 1 dari 2.418.203).
-
-Catatan sampel: rentang di atas 2.000× di mode base bertumpu pada 2.075 buku, dan max win pada
-22 buku (bonus 25, double 164, fluffle 119). Bobot rentang itu adalah frekuensi alaminya: buku
-ekor yang diterima ÷ ronde yang dicoba saat mengambil sampel.
+Penghitung yang diukur dari buku SDK: kelinci per sesi dan Fluffle di akhir sesi, porsi RTP Flop
+Time lewat ways ber-Fluffle, sel yang tertutup per spin, porsi Big Flop, spin base dengan kelinci
+dan rata-rata menangnya, serta seberapa sering aturan "tidak pernah sendirian" terpakai.
 
 ## Batasan Engine
 
-Diukur dengan `math_audit.py` (batas dibaca dari halaman Studio 12 Nov 2026).
+Batas dibaca dari halaman Studio 12 Nov 2026 (`math_audit.py`).
 
-- Tes kritis: semua lolos (mode termurah 1×, std dev base 22,8, RTP 96,698% di semua mode, max win
-  25.000×, harga tertinggi 500×, 5 mode, 200.000 ronde).
-- Kelas risiko: **0 dari 6 gagal**. Yang paling dekat ke batas, semuanya di fluffle: peluang
-  menang ≥ 10.000× sebesar 0,49% (batas 1%), CVaR absolut 25.000 (batas 50.000), peluang ≥ 5.000×
-  1,25% (batas 5%), ≥ 25.000× 0,11% (batas 0,5%). Std dev tertinggi 22,8 dari 60; ETL > 40×
-  tertinggi 0,550 (ante) dari 0,9.
-- Batas setelah penalti: eksposur $50 juta, biaya taruhan $500.000. Taruhan dasar terbesar yang
-  diizinkan $1.000, jadi template $1.000 terpakai penuh.
-- Tes format SDK (`execute_all_tests`): hash buku dan payout cocok di kelima mode. Peringatan
-  `etl40b` dan `etl10k` untuk ante dan mode beli berasal dari SDK yang tidak membagi dengan harga
-  mode; angka yang berlaku adalah audit di atas.
-- Aturan diputar ulang terpisah dari kode game (`verify_books.py`): 700.000 buku, semuanya
-  mengikuti `readme.txt` (cluster yang dibayar sama dengan pencarian cluster independen, bayaran ×
-  jumlah jejak, jangkauan Hop, Flop melipatgandakan semua jejak, urutan aksi, Flop pasti sebelum
-  spin ke-9, jumlah kelinci, scatter mode beli, retrigger, total sama dengan lookup table).
-  Pemeriksa diuji dengan tiga aturan yang sengaja disalahkan dan menangkap ketiganya.
+- **Tes kritis:** diharapkan lolos semua. RTP 96,7%, std dev jauh di bawah 60, max win 25.000×
+  (batas 100.000×), harga tertinggi ~1.000× (batas 5.000×), 4 mode (batas 20).
+- **Kelas risiko:** diharapkan 0 gagal. Yang paling dekat semuanya ada di mode fluffle (model):
+
+  | Batas | Model | Limit |
+  | --- | --- | --- |
+  | Peluang ≥ 10.000× | 0,51% | 1% |
+  | Peluang ≥ 25.000× | 0,13% | 0,5% |
+  | Peluang ≥ 5.000× | 1,1% | 5% |
+
+  ETL > 40× di mode bonus (model): 0,13 (batas 0,9); ETL > 10.000×: 0,08 (batas 0,8). Di mode
+  fluffle, 40× harga sama dengan 40.000×, di atas batas menang, jadi ETL > 40× nol.
+- Template taruhan: maksimum $500 (lihat Mode).
 
 ## Keputusan dan pertanyaan terbuka
 
 Keputusan pengguna:
 
-- 2026-11-16: maskot fuzzy lop.
-- 2026-11-23: nama Floppy Rabbit; mekanik Hop & Flop; mode teratas Fluffle (tiga kelinci).
-- 2026-11-24: math dikerjakan dulu, visual frontend setelahnya.
-- 2026-11-24: math ini disetujui dengan pilihan desain di bawah dan empat target yang meleset
-  tipis diterima apa adanya (risiko 1).
+- 2026-11-28: konsep dipikir ulang. Tanpa karakter di samping papan; kelinci fuzzy lop tetap
+  maskot, di atas papan. Anggaran art untuk simbol dan background; art kartun dengan animasi
+  skeleton yang ringan.
+- 2026-11-28: dari tiga usulan (Flop Wild, Carrot Munch, tetap Hop & Flop), pengguna memilih
+  Flop Wild.
 
-Pilihan desain lead, disetujui pengguna 2026-11-24:
+- 2026-11-30: pengguna menyetujui desain ini dan lima pilihan lead di bawah ("lanjut kerjakan
+  MATH nya"), lalu tahap 2–5 dibangun.
+- 2026-11-30: std dev base 24,9 diterima; target std diubah ke 22–40 (alasan di bagian
+  "Terbuka setelah pengukuran SDK").
+- 2026-11-30: dari empat mode usulan, pengguna memilih **flop_spin** (2,3×, minimal satu kelinci
+  setiap spin) dan **snuggle** (235×, 4 bantal, dua kelinci). Big Flop Spin dan Fluffle Hunt
+  tidak dibangun.
+- 2026-11-30: mode diganti nama: ante → **pillow_hunt** (Pillow Hunt), bonus → **flop_time**
+  (Flop Time). Enam mode: base, pillow_hunt, flop_spin, flop_time, snuggle, fluffle.
 
-1. **Flop melipatgandakan semua jejak, bukan hanya sel kelinci.** Dengan aturan awal sesi Flop
-   Time bernilai sekitar 18× di model desain (`design_model.py`, model cepat sebelum kode SDK) dan
-   tidak pernah mendekati 5.000×.
-2. **Aksi juga terjadi sebelum tiap free spin**, bukan hanya setelah cascade: cascade menang
-   hanya 0,52 per papan, jadi tanpa ini kelinci terlalu jarang beraksi.
-3. **12 free spin**, dan **jumlah kelinci mengikuti scatter** (1 / 2 / 3), menggantikan usulan
-   lama "dua aksi per cascade" dan "baris jejak".
-4. **Flop pasti sebelum free spin ke-9.** Tanpa itu 5,5% sesi tidak punya Flop dan beli bonus
-   balik modal 19,6% dengan median 0,34× harga. Flop pasti di spin ke-7 memberi pembelian yang
-   lebih tenang (22,1% / 0,39×) tetapi max win base menjadi 1 dari 12,2 juta, di luar pedoman
-   Engine. Spin ke-9 adalah titik tengah: 21,4% / 0,37× dan 1 dari 8,1 juta.
-5. **Bonus 110×, bukan 100×.** Harga mengikuti nilai. Pada varian Flop pasti di spin ke-7,
-   menurunkan peluang Flop sampai bonus bernilai 100× membawa max win base ke sekitar 1 dari
-   11 juta (perkiraan dari sesi tanpa paksaan); untuk spin ke-9 harga 100× belum diukur.
-6. **Max win 25.000×, bukan 50.000×.** Sesi tanpa paksaan mencapai 50.000× sekitar 5 sampai 10
-   kali lebih jarang daripada 25.000×; dari base itu jauh di luar 1 dari 10 juta.
-7. **Fluffle 500×, bukan sekitar 1.000×**: template taruhan $1.000 terpakai penuh dan semua
-   kelas risiko lolos dengan jarak.
-8. **Batas jejak 4.096×** (preseden Candy Dash 2).
-9. Reel dibangun dari tumpukan simbol dengan jumlah pasti (`reels/make_reels.py`), karena
-   susunan acak menggeser hit rate beberapa persen dari satu pengocokan ke pengocokan berikutnya.
-   Bobot alami (`game_weights.py`), bukan optimizer Rust.
+Pilihan lead (disetujui 2026-11-30):
 
-Ditolak setelah diukur: Flop saat retrigger (membuat double dan fluffle balik modal 17–18%).
+1. **Papan 5×4 (1.024 ways), bukan 5×5 (3.125 ways) yang diusulkan.** Dengan nilai terkecil
+   0,1 per way, 5×5 dan 8 simbol memberi RTP base 81% dari spin tanpa kelinci saja, jauh di atas
+   anggaran. 5×5 baru masuk anggaran dengan 10 simbol bayar, padahal tiap simbol tambahan berarti
+   art tambahan. 5×4 masuk dengan 8 simbol, dan 1.024 ways adalah format ways yang paling dikenal
+   pemain.
+2. **Fluffle berlipat dua (×2 per kelinci), bukan +1 seperti usulan awal.** Dengan +1, tidak
+   satu pun dari 8.000 sesi model mencapai 10.000×, jadi 25.000× tidak terjangkau. Dengan ×2,
+   25.000× muncul sekitar 1 dari 2,8 juta spin base.
+3. **Tidak pernah tidur sendirian.** Tanpa aturan ini 63% sesi bonus tidak pernah dapat kelinci
+   kedua, dan median sesi bonus hanya sekitar 0,1× harga (model dengan setelan sebelumnya).
+4. **Empat mode** (base, ante 3×, bonus ~140×, fluffle ~1.000×), tanpa mode dua kelinci.
+   Konsekuensinya taruhan dasar maksimum $500. Alternatifnya, tanpa mode fluffle, template
+   $1.000 tetap utuh, tetapi game hanya punya satu mode beli.
+5. Paytable dan bentuk reel di atas adalah draf. Tahap 3 menyetelnya dengan reel SDK dari
+   potongan tetap (pelajaran Hop & Flop: reel acak menggeser hit rate beberapa persen per acakan).
 
-Risiko yang diterima atau masih terbuka:
+Terbuka setelah pengukuran SDK (30 Nov):
 
-1. **Empat target meleset tipis.** Std dev base 22,8 (target 23); median double 0,349× (0,35×);
-   median fluffle 0,305× (0,31×) dan 20,1% pembelian fluffle kembali di bawah 10% harga (20%).
-   Target itu ditulis dari sesi tanpa paksaan dengan Flop pasti di spin ke-7; memindahkannya ke
-   spin ke-9 menukar sedikit ketenangan pembelian dengan max win yang masuk pedoman. Diterima
-   pengguna 2026-11-24; target di `math_targets.json` tidak diubah. Bila ingin ditutup: setel
-   ulang peluang Flop double dan fluffle (nilai alaminya 2–3% di atas harga) dan simulasikan
-   ulang dua mode itu.
-2. **Max win base 1 dari 8,1 juta bertumpu pada 22 buku.** Jaraknya ke pedoman 1 dari 10 juta
-   hanya 19%. Sampel ekor yang lebih besar akan memastikannya.
-3. **Headline 25.000×** di bawah median 50.000× game teratas Engine.
-4. **Tangga mode berhenti di 500×** dan hanya lima mode; patokan pasar 5–8 mode sampai
-   1.000–5.000×.
-5. **Ante 3×**: 7,7% spin mengembalikan harga spin. Frontend tidak merayakan menang yang tidak
-   melebihi harga ronde.
-6. **Menang di bawah taruhan 45,4% dari semua hit di base.**
-7. **Frekuensi Flop Time yang diselesaikan 4,7% lebih jarang** daripada angka reel.
-8. **Teaser base tipis**: 7,7% ronde punya menang yang kena jejak, dan Flop terlihat di 2,2%
-   ronde base.
+- **Std dev base 24,9, di bawah target 28–40 (diterima pengguna 2026-11-30).** Tetap di wilayah pemain massal (Charon 27,5),
+  tapi lebih kalem dari Lazy Vampire (36,5). Menaikkannya butuh ekor Flop Time yang lebih
+  berat: tiga varian strip yang diuji menaikkan rata-rata sesi bonus ke 150–180× dan menurunkan
+  balik modal beli bonus ke 12–15% (target ≥ 18%). Usul lead: terima 24,9 dan ubah target std
+  menjadi 22–40 dengan alasan ini. Pengguna menerima usul ini.
+- **Max win di mode putar dekat pedoman 1 dari 10 juta.** Sampel ekor mode putar diperbesar
+  (9.000 buku ≥ 2.000×): base 1 dari 8,4 juta (58 buku), flop_spin 1 dari 10,1 juta (48 buku).
+  Flop Time keduanya identik; dari mode beli yang sama (flop_time 1 dari 24.160 sesi, snuggle
+  1 dari 8.823) peluang per Flop Time sekitar 1 dari 22.500, yang memberi sekitar 1 dari 7,6
+  juta untuk kedua mode. Selisihnya adalah derau sampel, dan sampel tidak diacak ulang sampai
+  angkanya "lolos". Pedoman Engine berbunyi "typically", untuk max win yang relatif kecil.
+- Batas Engine di `math_audit.py` dibaca 12 Nov 2026, lebih dari dua minggu lalu; perlu dibaca
+  ulang dari halaman Studio sebelum submit.
+- Event berubah (`rabbitsEnter`, `rabbitFlop`; event Hop & Flop hilang), jadi grey box
+  `apps/floppy-rabbit` belum bisa memutar buku baru.
+
+Risiko dari tahap desain:
+
+- Model bukan SDK. Reel model berupa rantai Markov per reel (tumpukan simbol), bukan strip nyata,
+  jadi tahap 3 bisa menggeser semua angka beberapa persen.
+- Angka ekor masih tipis: 25.000× bertumpu pada 11 sesi di model.
+- Lima bantal muncul alami hanya 0,15% dari pemicu, jadi mode fluffle hampir seluruhnya
+  ditentukan oleh simulasi beli, bukan oleh permainan base.

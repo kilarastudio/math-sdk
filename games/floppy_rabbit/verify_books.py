@@ -4,21 +4,23 @@ Usage (from the math-sdk root):
     uv run python games/floppy_rabbit/verify_books.py [mode ...] [--limit N]
 
 For every book of every mode it follows the events and checks that:
-* the clusters paid are exactly the clusters of 5+ like symbols on the board (found here by an
-  independent search), and each pays paytable × the sum of the footprints under it;
-* a board that stops cascading holds no paying cluster;
-* a hop lands within two positions of where the rabbit was, never on its own position or on
-  another rabbit, and steps that footprint up (2x, then doubling to 4,096x);
-* a flop doubles every footprint on the board and nothing else;
-* the base game clears the footprints every round, hops exactly once at the reveal and once
-  after every winning cascade, and flops only from the second cascade on;
-* Flop Time starts on a clear board with the rabbits the scatters bring (3: one, 4: two, 5+:
-  three), each on a 2x footprint, and every rabbit acts exactly once before each free spin is
-  evaluated and after every winning cascade, in order; before the free spins the rules name,
-  the first rabbit's action is a flop;
-* 3+ scatters award 12 free spins and 5 more on a retrigger; a bought round has exactly the
-  scatters its mode names;
-* scatters never leave the board in a cascade;
+* rabbits (W) only ever stand on reels 2-5, never on reel 1;
+* every rabbit on a revealed board that is not already asleep falls, reel by reel and top to
+  bottom, in a rabbitFlop event; it covers 1 or 2 further cells of its own row in one direction,
+  never reel 1, a pillow, another rabbit or a cell covered earlier; it keeps its one cell only
+  when no neighbour was free, and a 3-cell Big Flop needs both cells free;
+* the ways paid are exactly the board's ways (found here by an independent count): a symbol on
+  reel 1 running 3+ reels left to right, rabbits substituting, paid per way, with ways through a
+  rabbit times the Fluffle;
+* the base game pays rabbits x1 and starts every round without sleepers;
+* Flop Time starts with the rabbits the pillows bring (3: one, 4: two, 5: three), asleep; every
+  sleeping cell is wild on every later board; new rabbits fall asleep too; Fluffle is
+  2 ** (rabbits asleep - 1), capped at 256;
+* never alone: a session that started with one rabbit and still has one after free spin 5's
+  rabbits have fallen gets one rabbit on free spin 5 on a free cell (no pillow, no sleeper), and
+  no other session or spin gets one;
+* 3+ pillows award 10 free spins and 5 more on a retrigger; a bought round shows exactly the
+  pillows its mode names;
 * the round's payout is the sum of its wins, capped at the max win, and equals the lookup table.
 
 It stops at the first book that breaks a rule and prints why. Exit code 1 on a failure.
@@ -32,16 +34,26 @@ import sys
 
 import zstandard as zstd
 
-from game_config import GameConfig
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLISH = os.path.join(HERE, "library", "publish_files")
-SIZE = 7
-BOUGHT = {"bonus": 3, "double": 4, "fluffle": 5}
+REELS, ROWS = 5, 4
+PAD = 1  # reveal boards and cells carry one padding row above
+BOUGHT = {"flop_time": 3, "snuggle": 4, "fluffle": 5}
+MIN_RABBITS = {"flop_spin": 1}  # rabbits on every base board at least
 RABBITS = {3: 1, 4: 2, 5: 3}
-CAP = 4096
-REACH = 2
-BASE_FLOP_FROM = 2
+CAP_FLUFFLE = 256
+NEVER_ALONE_SPIN = 5
+MAX_WIN = 25000
+PAYS = {
+    "H1": (0.2, 0.5, 1.0),
+    "H2": (0.2, 0.4, 0.8),
+    "H3": (0.1, 0.3, 0.6),
+    "H4": (0.1, 0.2, 0.5),
+    "L1": (0.1, 0.2, 0.4),
+    "L2": (0.1, 0.2, 0.3),
+    "L3": (0.1, 0.2, 0.3),
+    "L4": (0.1, 0.2, 0.3),
+}
 
 
 class Broken(Exception):
@@ -53,175 +65,206 @@ def need(condition, message):
         raise Broken(message)
 
 
-def find_clusters(board) -> dict:
-    """{frozenset of (reel, row)}: symbol} for clusters of 5+ on the visible rows (padding excluded)."""
-    seen = set()
-    found = {}
-    for reel in range(SIZE):
-        for row in range(SIZE):
-            if (reel, row) in seen:
-                continue
-            name = board[reel][row + 1]["name"]
-            seen.add((reel, row))
-            if name == "S":
-                continue
-            group, stack = [], [(reel, row)]
-            while stack:
-                r, c = stack.pop()
-                group.append((r, c))
-                for r2, c2 in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
-                    if 0 <= r2 < SIZE and 0 <= c2 < SIZE and (r2, c2) not in seen and board[r2][c2 + 1]["name"] == name:
-                        seen.add((r2, c2))
-                        stack.append((r2, c2))
-            if len(group) >= 5:
-                found[frozenset(group)] = name
-    return found
+def cell(c) -> tuple:
+    return (c["reel"], c["row"] - PAD)
 
 
-def verify(book: dict, mode: str, config: GameConfig, payout_cents: int) -> None:
-    wincap = config.wincap
-    prints = [[0] * SIZE for _ in range(SIZE)]
-    board = None  # [reel][row] symbols, padding rows included
-    rabbits = []
-    in_fs = False
-    fs_spins = fs_total = 0
-    total = 0.0
-    cascade = 0
-    pending = 0  # actions the rabbits still owe before the next evaluation
-    acting = 0  # index of the rabbit that acts next
-    expect_enter = False
-    capped = False
-    sure_due = False  # the next action must be the first rabbit's certain flop
-
-    def scatters() -> int:
-        return sum(1 for reel in range(SIZE) for row in range(1, SIZE + 1) if board[reel][row]["name"] == "S")
-
-    def owe(count: int):
-        nonlocal pending, acting
-        pending, acting = count, 0
-
-    for n, event in enumerate(book["events"]):
-        kind = event["type"]
-        if kind in ("rabbitHop", "rabbitFlop"):
-            need(pending > 0, f"event {n}: a rabbit acted when none was due")
-            need(event["rabbit"] == acting, f"event {n}: rabbit {event['rabbit']} acted, rabbit {acting} was due")
-            if sure_due:
-                need(kind == "rabbitFlop", f"event {n}: free spin {fs_spins} must open with the first rabbit's flop")
-                sure_due = False
-            if kind == "rabbitHop":
-                end = (event["to"]["reel"], event["to"]["row"] - 1)
-                if event["from"] is None:
-                    need(not in_fs and cascade == 0 and not rabbits, f"event {n}: a hop from nowhere outside the base reveal")
-                    rabbits.append(end)
-                else:
-                    start = (event["from"]["reel"], event["from"]["row"] - 1)
-                    need(start == rabbits[acting], f"event {n}: hop starts at {start}, the rabbit is at {rabbits[acting]}")
-                    need(end not in rabbits, f"event {n}: hop onto a rabbit's position")
-                    need(max(abs(end[0] - start[0]), abs(end[1] - start[1])) <= REACH, f"event {n}: hop from {start} to {end} is out of reach")
-                    rabbits[acting] = end
-                value = prints[end[0]][end[1]]
-                prints[end[0]][end[1]] = 2 if value == 0 else min(value * 2, CAP)
-                need(event["value"] == prints[end[0]][end[1]], f"event {n}: hop value {event['value']}")
-            else:
-                need(in_fs or cascade >= BASE_FLOP_FROM, f"event {n}: base game flop after cascade {cascade}")
-                at = (event["at"]["reel"], event["at"]["row"] - 1)
-                need(at == rabbits[acting], f"event {n}: flop at {at}, the rabbit is at {rabbits[acting]}")
-                prints = [[min(v * 2, CAP) if v else 0 for v in column] for column in prints]
-            need(event["footprints"] == prints, f"event {n}: footprints after the action differ")
-            pending -= 1
-            acting += 1
+def ways(board, fluffle) -> dict:
+    """{symbol: (kind, ways, ways through a rabbit, win in cents)} for every paying symbol."""
+    out = {}
+    for sym in dict.fromkeys(board[0]):
+        if sym not in PAYS:
             continue
-        if kind == "rabbitsEnter":
-            need(expect_enter, f"event {n}: rabbits entered outside the start of Flop Time")
-            expect_enter = False
-            rabbits = [(p["reel"], p["row"] - 1) for p in event["rabbits"]]
-            need(len(set(rabbits)) == len(rabbits), f"event {n}: two rabbits on one position")
-            need(len(rabbits) == RABBITS[min(trigger, 5)], f"event {n}: {len(rabbits)} rabbits for {trigger} scatters")
-            prints = [[0] * SIZE for _ in range(SIZE)]
-            for reel, row in rabbits:
-                prints[reel][row] = 2
-            need(event["footprints"] == prints, f"event {n}: footprints at the start of Flop Time differ")
+        kind, all_ways, plain = 0, 1, 1
+        for column in board:
+            same = column.count(sym)
+            wild = column.count("W")
+            if same + wild == 0:
+                break
+            kind += 1
+            all_ways *= same + wild
+            plain *= same
+        if kind < 3:
             continue
+        pay_cents = round(PAYS[sym][kind - 3] * 100)
+        out[sym] = (kind, all_ways, all_ways - plain, pay_cents * (plain + fluffle * (all_ways - plain)))
+    return out
 
-        # Every other event comes after the rabbits have done what they owed.
-        need(pending == 0, f"event {n} ({kind}): {pending} rabbit action(s) missing")
-        need(not expect_enter, f"event {n} ({kind}): Flop Time went on before the rabbits entered")
-        if kind == "reveal":
-            board = [list(column) for column in event["board"]]
-            cascade = 0
-            if in_fs:
-                owe(len(rabbits))
-                sure_due = fs_spins in config.fs_sure_flop_spins
-            else:
-                prints = [[0] * SIZE for _ in range(SIZE)]
-                rabbits = []
-                owe(1)
-        elif kind == "winInfo":
-            clusters = find_clusters(board)
-            paid = {}
-            win_sum = 0.0
-            for win in event["wins"]:
-                cells = frozenset((p["reel"], p["row"] - 1) for p in win["positions"])
-                need(clusters.get(cells) == win["symbol"], f"event {n}: a paid win is not a cluster of {win['symbol']} on the board")
-                need(cells not in paid, f"event {n}: a cluster was paid twice")
-                paid[cells] = True
-                mult = max(sum(prints[reel][row] for reel, row in cells), 1)
-                need(win["meta"]["clusterMult"] == mult, f"event {n}: multiplier {win['meta']['clusterMult']}, footprints say {mult}")
-                pay = config.paytable[(len(cells), win["symbol"])]
-                # the SDK writes a win that passes the max win as the max win
-                need(abs(win["win"] / 100 - min(pay * mult, wincap)) < 0.006, f"event {n}: win {win['win']} for {pay} x {mult}")
-                win_sum += pay * mult
-            need(len(paid) == len(clusters), f"event {n}: {len(clusters)} clusters on the board, {len(paid)} paid")
-            total += win_sum
-            capped = total >= wincap
-        elif kind == "tumbleBoard":
-            gone = {}
-            for p in event["explodingSymbols"]:
-                gone.setdefault(p["reel"], set()).add(p["row"])
-            for reel in range(SIZE):
-                rows = gone.get(reel, set())
-                new = event["newSymbols"][reel]
-                need(len(new) == len(rows), f"event {n}: reel {reel} lost {len(rows)} and gained {len(new)}")
-                if not rows:
+
+def check_flop(board, event, covered):
+    """A rabbit at `at` falls onto `cells`; board is updated. Returns its cells."""
+    at = cell(event["at"])
+    cells = [cell(c) for c in event["cells"]]
+    reel, row = at
+    need(reel >= 1, f"a rabbit lands on reel 1 at {at}")
+    need(board[reel][row] == "W", f"rabbit at {at} is not on the board")
+
+    def free(r, y):
+        return 1 <= r < REELS and (r, y) not in covered and board[r][y] not in ("W", "S")
+
+    need(len(cells) <= 2, f"a rabbit covers {len(cells) + 1} cells")
+    need(event["bigFlop"] == (len(cells) == 2), "bigFlop flag does not match the cells")
+    if cells:
+        direction = cells[0][0] - reel
+        need(direction in (-1, 1), f"rabbit at {at} falls onto {cells}, not next to it")
+        for k, (r, y) in enumerate(cells, start=1):
+            need(y == row and r == reel + direction * k, f"rabbit at {at} falls onto {cells}, not one straight row")
+            need(free(r, y), f"rabbit at {at} falls onto {r, y}, which is not free")
+    else:
+        need(not free(reel - 1, row) and not free(reel + 1, row), f"rabbit at {at} keeps one cell though a neighbour was free")
+    for r, y in cells:
+        board[r][y] = "W"
+    return [at] + cells
+
+
+def verify(book: dict, mode: str, payout_cents: int) -> None:
+    events = book["events"]
+    i = 0
+    paid = 0
+    state = {"type": "basegame", "fs": 0, "total": 0, "asleep": [], "body": set(), "start": 0}
+
+    def fluffle():
+        if state["type"] != "freegame" or not state["asleep"]:
+            return 1
+        return min(2 ** (len(state["asleep"]) - 1), CAP_FLUFFLE)
+
+    board = None
+    pending_board = False
+    covered = set()
+    reveal_pillows = 0
+    never_alone_due = False
+    while i < len(events):
+        e = events[i]
+        t = e["type"]
+        if t == "reveal":
+            need(e["gameType"] == state["type"], "reveal game type does not match")
+            board = [[s["name"] for s in reel[PAD : PAD + ROWS]] for reel in e["board"]]
+            need(all(len(reel) == ROWS for reel in board) and len(board) == REELS, "board is not 5x4")
+            need("W" not in board[0], "a rabbit stands on reel 1")
+            if state["type"] == "basegame":
+                need(sum(reel.count("W") for reel in board) >= MIN_RABBITS.get(mode, 0), f"{mode}: a base board without its rabbit")
+            for r, y in state["body"]:
+                need(board[r][y] == "W", f"sleeping cell {r, y} is not wild on the new board")
+            reveal_pillows = sum(reel.count("S") for reel in board)
+            covered = set(state["body"])
+            landing = [(r, y) for r in range(1, REELS) for y in range(ROWS) if board[r][y] == "W" and (r, y) not in state["body"]]
+            # The rabbits fall in order.
+            for at in landing:
+                if at in covered:
                     continue
-                need(all(board[reel][row]["name"] != "S" for row in rows), f"event {n}: a scatter left the board")
-                kept = [sym for row, sym in enumerate(board[reel]) if row not in rows]
-                board[reel] = list(new) + kept
-            cascade += 1
-            owe(len(rabbits))
-        elif kind in ("setWin", "setTotalWin"):
-            # The board has stopped cascading: nothing on it pays, unless the max win ended the round.
-            if kind == "setTotalWin" and not capped:
-                need(not find_clusters(board), f"event {n}: the board stopped with a paying cluster on it")
-        elif kind == "freeSpinTrigger":
-            need(not in_fs, f"event {n}: Flop Time triggered twice")
-            trigger = len(event["positions"])
-            need(trigger == scatters(), f"event {n}: trigger positions differ from the board")
-            need(trigger >= 3, f"event {n}: trigger with {trigger} scatters")
+                need(i + 1 < len(events) and events[i + 1]["type"] == "rabbitFlop", f"rabbit at {at} does not fall")
+                i += 1
+                f = events[i]
+                need(cell(f["at"]) == at and not f["guaranteed"], f"rabbit {cell(f['at'])} falls, expected {at}")
+                cells = check_flop(board, f, covered)
+                covered.update(cells)
+                if state["type"] == "freegame":
+                    state["asleep"].append(cells)
+                    state["body"].update(cells)
+                need(f["fluffle"] == fluffle(), f"fluffle {f['fluffle']}, expected {fluffle()}")
+                need(f["asleep"] == (len(state["asleep"]) if state["type"] == "freegame" else 0), "asleep count is wrong")
+            never_alone_due = (
+                state["type"] == "freegame"
+                and state["fs"] == NEVER_ALONE_SPIN
+                and state["start"] == 1
+                and len(state["asleep"]) == 1
+            )
+            if never_alone_due:
+                need(i + 1 < len(events) and events[i + 1]["type"] == "rabbitFlop", "a lone rabbit gets no company on free spin 5")
+                i += 1
+                f = events[i]
+                at = cell(f["at"])
+                need(f["guaranteed"], "the never-alone rabbit is not marked")
+                need(at[0] >= 1 and at not in state["body"] and board[at[0]][at[1]] not in ("S", "W"), f"never-alone rabbit lands on {at}")
+                board[at[0]][at[1]] = "W"
+                cells = check_flop(board, f, covered)
+                covered.update(cells)
+                state["asleep"].append(cells)
+                state["body"].update(cells)
+                need(f["fluffle"] == fluffle(), "fluffle after the never-alone rabbit is wrong")
+            need(not (i + 1 < len(events) and events[i + 1]["type"] == "rabbitFlop"), "an extra rabbit falls")
+            pending_board = True
+            if state["type"] == "freegame":
+                k = i + 1
+                while k < len(events) and events[k]["type"] in ("winInfo", "setWin", "setTotalWin", "wincap"):
+                    k += 1
+                retriggers = k < len(events) and events[k]["type"] == "freeSpinRetrigger"
+                capped = any(events[x]["type"] == "wincap" for x in range(i + 1, k))
+                need(retriggers == (reveal_pillows >= 3) or capped, f"{reveal_pillows} pillows on a free spin, retrigger {retriggers}")
+            expected = ways(board, fluffle())
+            spin_total = sum(w[3] for w in expected.values())
+            # The next winInfo (if any) belongs to this board.
+            j = i + 1
+            if spin_total:
+                need(j < len(events) and events[j]["type"] == "winInfo", "a paying board has no winInfo")
+                got = {w["symbol"]: w for w in events[j]["wins"]}
+                need(set(got) == set(expected), f"symbols paid {sorted(got)}, expected {sorted(expected)}")
+                # A board that takes the round to the max win shows its wins cut at the cap.
+                capped = paid + spin_total >= MAX_WIN * 100
+                for sym, (kind, all_ways, wild_ways, cents) in expected.items():
+                    w = got[sym]
+                    need(w["kind"] == kind and w["meta"]["ways"] == all_ways and w["meta"]["fluffleWays"] == wild_ways,
+                         f"{sym}: kind/ways {w['kind']}/{w['meta']['ways']}/{w['meta']['fluffleWays']}, expected {kind}/{all_ways}/{wild_ways}")
+                    if capped:
+                        need(round(w["win"]) <= cents, f"{sym} pays {w['win']}, more than {cents}")
+                    else:
+                        need(round(w["win"]) == cents, f"{sym} pays {w['win']}, expected {cents}")
+                if capped:
+                    need(any(events[x]["type"] == "wincap" for x in range(j, min(j + 4, len(events)))), "the max win is passed without a wincap event")
+                else:
+                    need(round(events[j]["totalWin"]) == spin_total, "winInfo total is wrong")
+                paid += spin_total
+            else:
+                need(not (j < len(events) and events[j]["type"] == "winInfo"), "a board without ways pays")
+        elif t == "rabbitFlop":
+            raise Broken("a rabbit falls outside a reveal")
+        elif t == "freeSpinRetrigger":
+            need(state["type"] == "freegame" and reveal_pillows >= 3, f"a retrigger with {reveal_pillows} pillows")
+            need(e["totalFs"] == state["total"] + 5, "a retrigger does not add 5 spins")
+            state["total"] += 5
+        elif t == "freeSpinTrigger":
+            pillows = reveal_pillows
+            need(state["type"] == "basegame", "freeSpinTrigger inside Flop Time")
+            need(pillows >= 3, f"free spins with {pillows} pillows")
+            need(e["totalFs"] == 10, f"{e['totalFs']} free spins awarded, expected 10")
             if mode in BOUGHT:
-                need(trigger == BOUGHT[mode], f"event {n}: {mode} round with {trigger} scatters")
-            fs_total = config.freespin_triggers[config.basegame_type][trigger]
-            need(fs_total == 12 and event["totalFs"] == fs_total, f"event {n}: {event['totalFs']} spins for {trigger} scatters")
-            in_fs = True
-            expect_enter = True
-        elif kind == "updateFreeSpin":
-            fs_spins += 1
-            need(event["total"] == fs_total, f"event {n}: free spins total {event['total']}, expected {fs_total}")
-        elif kind == "freeSpinRetrigger":
-            need(scatters() >= 3, f"event {n}: retrigger with {scatters()} scatters")
-            fs_total += 5
-            need(event["totalFs"] == fs_total, f"event {n}: retrigger total {event['totalFs']}, expected {fs_total}")
-        elif kind == "freeSpinEnd":
-            need(fs_spins == fs_total or capped, f"event {n}: Flop Time ended after {fs_spins} of {fs_total}")
-    need(pending == 0 or capped, "the book ends with a rabbit action missing")
-    if mode in BOUGHT:
-        need(in_fs, f"{mode} round without Flop Time")
-    paid = min(total, wincap)
-    need(abs(paid - book["payoutMultiplier"] / 100) < 0.011, f"wins add up to {paid}, the book pays {book['payoutMultiplier'] / 100}")
+                need(pillows == BOUGHT[mode], f"{mode} shows {pillows} pillows")
+            state.update(type="freegame", total=10, fs=0)
+            need(events[i + 1]["type"] == "rabbitsEnter", "Flop Time starts without its rabbits")
+            i += 1
+            enter = events[i]
+            n = RABBITS[min(pillows, 5)]
+            need(len(enter["rabbits"]) == n, f"{len(enter['rabbits'])} rabbits for {pillows} pillows")
+            body = set()
+            blank = [["." for _ in range(ROWS)] for _ in range(REELS)]
+            for cells_json in enter["rabbits"]:
+                cells = [cell(c) for c in cells_json]
+                need(cells[0][0] >= 1 and cells[0] not in body, f"a starting rabbit lands on {cells[0]}")
+                blank[cells[0][0]][cells[0][1]] = "W"
+                fake = {"at": cells_json[0], "cells": cells_json[1:], "bigFlop": len(cells) == 3}
+                check_flop(blank, fake, body)
+                body.update(cells)
+                state["asleep"].append(cells)
+            state["body"] = body
+            state["start"] = n
+            need(enter["fluffle"] == fluffle(), "starting fluffle is wrong")
+        elif t == "updateFreeSpin":
+            state["fs"] += 1
+            need(e["amount"] == state["fs"] and e["total"] == state["total"], "free spin count is wrong")
+        elif t == "rabbitsEnter":
+            raise Broken("rabbits enter outside a trigger")
+        i += 1
+    if state["type"] == "freegame":
+        stopped = round(min(paid, MAX_WIN * 100)) >= MAX_WIN * 100
+        need(state["fs"] == state["total"] or stopped, f"Flop Time ends after {state['fs']} of {state['total']} spins")
+    elif mode in BOUGHT:
+        raise Broken("a bought round has no Flop Time")
+    expected = min(paid, MAX_WIN * 100)
+    need(abs(expected - book["payoutMultiplier"]) <= 1, f"wins add up to {expected}, the book pays {book['payoutMultiplier']}")
     need(book["payoutMultiplier"] == payout_cents, f"book pays {book['payoutMultiplier']}, lookup table says {payout_cents}")
 
 
-def run(mode: dict, config: GameConfig, limit) -> int:
+def run(mode: dict, limit) -> int:
     payouts = {}
     with open(os.path.join(PUBLISH, mode["weights"]), encoding="UTF-8") as f:
         for sim, _, cents in csv.reader(f):
@@ -232,13 +275,17 @@ def run(mode: dict, config: GameConfig, limit) -> int:
         for line in reader:
             book = json.loads(line)
             try:
-                verify(book, mode["name"], config, payouts[book["id"]])
+                verify(book, mode["name"], payouts[book["id"]])
             except Broken as broken:
                 print(f"{mode['name']}: book {book['id']} breaks a rule: {broken}")
                 return -1
             checked += 1
             if limit and checked >= limit:
                 break
+    need_all = limit is None
+    if need_all and checked != len(payouts):
+        print(f"{mode['name']}: read {checked} books, the lookup table has {len(payouts)}")
+        return -1
     return checked
 
 
@@ -249,13 +296,12 @@ if __name__ == "__main__":
         k = args.index("--limit")
         limit = int(args[k + 1])
         del args[k : k + 2]
-    config = GameConfig()
     index = json.load(open(os.path.join(PUBLISH, "index.json"), encoding="UTF-8"))
     failed = False
     for mode in index["modes"]:
         if args and mode["name"] not in args:
             continue
-        checked = run(mode, config, limit)
+        checked = run(mode, limit)
         if checked < 0:
             failed = True
         else:

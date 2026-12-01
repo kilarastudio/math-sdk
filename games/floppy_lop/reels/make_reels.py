@@ -1,6 +1,6 @@
-"""Generate the Floppy Rabbit reel strips (5x4 ways, Flop Wild) from exact symbol counts.
+"""Generate the Floppy Lop reel strips (5x4 ways, Flop Wild) from exact symbol counts.
 
-Run from anywhere:  python games/floppy_rabbit/reels/make_reels.py
+Run from anywhere:  python games/floppy_lop/reels/make_reels.py
 
 A ways game's hit rate depends on how stacked the symbols are, and a plain shuffle leaves that
 to chance (one reshuffle moves RTP by several percent). So every strip is built from runs in fixed

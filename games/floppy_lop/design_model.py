@@ -1,4 +1,4 @@
-"""Fast design model for Floppy Rabbit: Flop Wild (5x4 ways, 1,024 ways).
+"""Fast design model for Floppy Lop: Flop Wild (5x4 ways, 1,024 ways).
 
 Not SDK code. Draws boards from a Markov-chain reel model (stacks), lets rabbits flop,
 evaluates ways, and runs Flop Time sessions. Used to check that the design can land on its

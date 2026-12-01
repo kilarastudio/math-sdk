@@ -1,11 +1,11 @@
-"""Main file for generating results for Floppy Rabbit.
+"""Main file for generating results for Floppy Lop.
 
 Usage (from the math-sdk root):
-    uv run python games/floppy_rabbit/run.py                    # full pipeline, every mode
-    uv run python games/floppy_rabbit/run.py --sims 2000 --raw  # books only, small sample
-    uv run python games/floppy_rabbit/run.py --natural 2000000  # only measure what the reels do unforced
-    uv run python games/floppy_rabbit/run.py --feature 100000   # only measure unforced Flop Time sessions
-    uv run python games/floppy_rabbit/run.py --skip-sims        # reweight existing books and re-check
+    uv run python games/floppy_lop/run.py                    # full pipeline, every mode
+    uv run python games/floppy_lop/run.py --sims 2000 --raw  # books only, small sample
+    uv run python games/floppy_lop/run.py --natural 2000000  # only measure what the reels do unforced
+    uv run python games/floppy_lop/run.py --feature 100000   # only measure unforced Flop Time sessions
+    uv run python games/floppy_lop/run.py --skip-sims        # reweight existing books and re-check
 
 Weights come from game_weights.py (natural frequencies), not the Rust optimizer.
 The design, its targets and the last measurements are in MATH.md.

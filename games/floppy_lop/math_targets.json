@@ -1,5 +1,5 @@
 {
- "_note": "Design targets for Floppy Rabbit, Flop Wild (MATH.md). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-11-28 from the fast design model (design_model.py), before any SDK code; replaces the Hop & Flop targets (commit 5c63c18). Prices of bonus and fluffle are design guesses until the SDK sample gives their natural value.",
+ "_note": "Design targets for Floppy Lop, Flop Wild (MATH.md). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-11-28 from the fast design model (design_model.py), before any SDK code; replaces the Hop & Flop targets (commit 5c63c18). Prices of bonus and fluffle are design guesses until the SDK sample gives their natural value.",
  "base": {
   "rtp": [
    0.9665,

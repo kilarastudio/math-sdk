@@ -1,4 +1,4 @@
-# Floppy Rabbit: desain math (Flop Wild)
+# Floppy Lop: desain math (Flop Wild)
 
 Status: **dibangun dan diukur di SDK, 2026-11-30.** Desain (2026-11-28) dari model cepat
 `design_model.py`; pengguna menyetujui desain dan lima pilihan lead pada 2026-11-30. Kode SDK di
@@ -37,10 +37,10 @@ Players:
 | Lazy Vampire (Paperclip) | 6×5, 19 line; wild menutup satu reel, lengket di free spins, multiplier sampai ×1.000 | 96,70% | 50.000× | 36,5 | 28 Nov 2026: $36,5 jt turnover 30 hari, 86,8 rb pemain (no. 6) |
 | Charon (Daedalus) | 6 reel 3-5-5-5-5-3, 5.625 ways, tumble, wild aditif | 96,70% | 50.000× | 27,5 | 28 Nov 2026: $2,6 jt, 17,6 rb pemain |
 | Waylanders Forge (Valkyrie) | 4.096 ways | 98,00% | 80.085× | 91,8 | 12 Nov 2026 (profil petaruh besar, bukan target ini) |
-| Floppy Rabbit | 5×4, 1.024 ways; wild rebah menyamping 2–3 sel, lengket di Flop Time, Fluffle berlipat dua | 96,70% | 25.000× | ~33 (model) | — |
+| Floppy Lop | 5×4, 1.024 ways; wild rebah menyamping 2–3 sel, lengket di Flop Time, Fluffle berlipat dua | 96,70% | 25.000× | ~33 (model) | — |
 
 Pembanding terdekat adalah Lazy Vampire: wild lengket bermultiplier di free spins. Bedanya ada di
-tiga tempat. Wild Floppy Rabbit melebar menyamping dan hanya 2–3 sel. Multipliernya milik satu
+tiga tempat. Wild Floppy Lop melebar menyamping dan hanya 2–3 sel. Multipliernya milik satu
 kawanan, bukan tiap wild. Multiplier itu naik karena jumlah kelinci, bukan karena nilai acak.
 Dari 643 profil game Engine (data 15 Nov), tidak ada yang menyebut wild yang melebar ke samping.
 
@@ -271,7 +271,7 @@ Terbuka setelah pengukuran SDK (30 Nov):
 - Batas Engine di `math_audit.py` dibaca 12 Nov 2026, lebih dari dua minggu lalu; perlu dibaca
   ulang dari halaman Studio sebelum submit.
 - Event berubah (`rabbitsEnter`, `rabbitFlop`; event Hop & Flop hilang), jadi grey box
-  `apps/floppy-rabbit` belum bisa memutar buku baru.
+  `apps/floppy-lop` belum bisa memutar buku baru.
 
 Risiko dari tahap desain:
 

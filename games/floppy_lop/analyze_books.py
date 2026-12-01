@@ -1,7 +1,7 @@
 """Counters the standard files do not hold, read from the published books and their weights.
 
 Usage (from the math-sdk root):
-    uv run python games/floppy_rabbit/analyze_books.py [mode ...]
+    uv run python games/floppy_lop/analyze_books.py [mode ...]
 
 Per mode, weighted by the published lookup table:
 * base spins with a rabbit, their average win and their share of the base game's RTP;

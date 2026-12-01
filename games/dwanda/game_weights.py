@@ -1,4 +1,4 @@
-"""Natural lookup tables (adapted from Floppy Rabbit).
+"""Natural lookup tables (adapted from Floppy Lop).
 
 Instead of the Rust optimizer (which reshapes each category into its own trial distribution),
 every book keeps the frequency the reels give it. Nothing is placed by hand, the max win included:

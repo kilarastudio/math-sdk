@@ -5,7 +5,7 @@ from src.config.betmode import BetMode
 
 
 class GameConfig(Config):
-    """Floppy Rabbit: 5x4 ways, Flop Wild. Design and targets: MATH.md."""
+    """Floppy Lop: 5x4 ways, Flop Wild. Design and targets: MATH.md."""
 
     _instance = None
 
@@ -16,11 +16,11 @@ class GameConfig(Config):
 
     def __init__(self):
         super().__init__()
-        self.game_id = "floppy_rabbit"
-        self.game_name = "floppy_rabbit"
+        self.game_id = "floppy_lop"
+        self.game_name = "floppy_lop"
         self.provider_name = "kilara"
         self.provider_numer = 0
-        self.working_name = "Floppy Rabbit"
+        self.working_name = "Floppy Lop"
         self.wincap = 25000.0
         self.win_type = "ways"
         self.rtp = 0.967

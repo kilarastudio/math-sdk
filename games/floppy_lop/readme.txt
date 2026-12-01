@@ -1,4 +1,4 @@
-# Floppy Rabbit — 1,024 Ways with Flop Wild
+# Floppy Lop — 1,024 Ways with Flop Wild
 
 Kilara's second slot. The rules below are what the simulation implements; the game's rules page
 and paytable are written from this file. The design, its targets and the last measurements are in

@@ -1,7 +1,7 @@
 """Replay the published books against the rules in readme.txt, independently of the game code.
 
 Usage (from the math-sdk root):
-    uv run python games/floppy_rabbit/verify_books.py [mode ...] [--limit N]
+    uv run python games/floppy_lop/verify_books.py [mode ...] [--limit N]
 
 For every book of every mode it follows the events and checks that:
 * rabbits (W) only ever stand on reels 2-5, never on reel 1;

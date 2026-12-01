@@ -22,7 +22,7 @@ Cluster pays 7×7 dengan tumble. Simbol terbagi dua sisi: phoenix (P1–P4, hang
 Multiplier tumbuh di garis depan tempat dua sisi bertemu, bukan di sel acak. Pembanding keluarga
 multiplier sel (Engine Players dan Engine Insights, dibaca 16 Nov 2026): Ganja Snail (std dev
 27,4, 50.000×), Candy Dash 2 (sel berlipat sampai 4.096×, 49,3), Stoned Pandas (18,3, 20.000×),
-dan Floppy Rabbit sendiri (22,8, 25.000×).
+dan Floppy Lop sendiri (22,8, 25.000×).
 
 ## Aturan yang menggerakkan math
 
@@ -135,17 +135,17 @@ Keputusan pengguna: 17 Nov 2026, cluster pays 7×7 dengan tumble dan wilayah dua
    beli (blaze, eclipse) mengambil peran "Clash Spins".
 3. **Jalaran di The Duel.** Tanpa itu sesi bonus hanya bernilai 5,5× (wilayah jarang bertemu,
    0,35 cascade menang per spin); dengan jalaran dan reel The Duel yang lebih bertumpuk, 160×.
-4. **Papan tetap 7×7** (pilihan pengguna), walau Floppy Rabbit juga 7×7. Usulan 6×6 atau 8×8
+4. **Papan tetap 7×7** (pilihan pengguna), walau Floppy Lop juga 7×7. Usulan 6×6 atau 8×8
    menunggu pengguna.
 5. **Harga mengikuti nilai**: bonus 160×, blaze 250×, eclipse 500×; ante 3×.
 6. Bobot alami, bukan optimizer Rust. Reel dari tumpukan simbol berjumlah pasti dan seed tetap
-   (`reels/make_reels.py`, cara Floppy Rabbit).
+   (`reels/make_reels.py`, cara Floppy Lop).
 
 Risiko yang diterima atau masih terbuka:
 
 1. **Bonus 160×**, di atas 100× yang lazim. Menurunkannya berarti The Duel yang lebih lemah dan base
    yang lebih berat, atau spin yang lebih sedikit.
 2. **Pembelian bonus: 21,5% kembali di bawah sepersepuluh harga.**
-3. **Dua game cluster 7×7 berurutan** (Floppy Rabbit, Dwanda) bisa terasa berulang di lobby.
+3. **Dua game cluster 7×7 berurutan** (Floppy Lop, Dwanda) bisa terasa berulang di lobby.
 4. **Nama dan tema belum dikonfirmasi** dan belum dicek di Engine.
 5. Belum diunggah ke Studio; belum di-commit.

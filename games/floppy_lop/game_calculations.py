@@ -4,7 +4,7 @@ from src.executables.executables import Executables
 
 
 class GameCalculations(Executables):
-    """Game specific calculations for Floppy Rabbit."""
+    """Game specific calculations for Floppy Lop."""
 
     def evaluate_ways_fluffle(self, fluffle: int) -> dict:
         """Pay every symbol on reel 1 that runs 3+ reels left to right, wilds substituting.

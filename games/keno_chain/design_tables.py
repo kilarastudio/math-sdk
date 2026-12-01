@@ -5,7 +5,8 @@
 
 Everything is exact: a mode's rounds are enumerated (game_calculations) and grouped by
 (hits, streak multiplier x lucky multiplier). A mode's table of those is kept in
-library/design_cache, since the bonus levels take a minute to enumerate.
+library/design_cache. The bonus levels (five draws with a carried chain, math v4) are only
+reported here, from bonus_calculations; their tables are tried with design/try_v4.py.
 
 --optimise anneals a pay table on the tidy grid (0.1 under 10, 0.5 under 30, 1 under 100, 5 under
 1000, then 50) towards a mode's targets: the standard deviation aimed at, the least share of
@@ -46,10 +47,8 @@ TARGETS = {
              8: (3, 19, 0.12, 0.16, [12500, 15000]), 10: (4, 25, 0.15, 1, [20000, 25000])},
     "yolo": {4: (2, 13, 0, 0.08, [2000, 2500]), 6: (3, 30, 0, 0.14, [15000, 20000]),
               8: (3, 45, 0, 0.07, [40000, 50000]), 10: (4, 54, 0, 0.08, [40000, 50000])},
-    "chain": {8: (3, 24, 0.15, 1, [50000]), 10: (2, 16, 0.15, 1, [50000])},
-    "chainmax": {8: (3, 11, 0.18, 1, [100000]), 10: (3, 7, 0.22, 1, [100000])},
 }
-FLOOR = {"calm": 0.3, "bold": 0.3, "wild": 0.2, "yolo": 0.2, "chain": 0.5, "chainmax": 1.0}
+FLOOR = {"calm": 0.3, "bold": 0.3, "wild": 0.2, "yolo": 0.2}
 
 
 def mode_table(level: str, picks: int) -> dict:
@@ -158,11 +157,18 @@ if __name__ == "__main__":
             name = f"{level}_{picks}"
             if names and name not in names and level not in names:
                 continue
+            if level in R.BONUS_LEVELS:
+                # five draws with a carried chain: bonus_calculations; tables are tried with design/try_v4.py
+                from bonus_calculations import Bonus
+                b = Bonus(level, picks, keep_layers=False).stats()
+                print(f"{name:12s} {R.PAY_TABLES[level][picks]} top win {R.MODE_CAP[name]}\n             rtp {100 * b['rtp']:.3f}% std {b['std']:.2f} "
+                      f"wins {100 * b['hit']:.1f}% wins back cost {100 * b['back']:.1f}% median {b['median']:.2f}x top 1 in {1 / b['top_p']:,.0f}", flush=True)
+                continue
             first, std, back, back_most, caps = TARGETS[level][picks]
             cost = R.LEVEL_COST[level]
             if "--optimise" in args:
                 T = {"std": std, "back": back, "back_max": back_most, "first_hit": first, "floor": FLOOR[level], "hit": 0.15, "flat_top": picks == 10,
-                     "jump": 45 if level in ("yolo", "chain", "chainmax") else 9, "ldw": 0.75 if cost > 1 else 0.37}
+                     "jump": 45 if level == "yolo" else 9, "ldw": 0.37}
                 results = solve(level, picks, cost, T, caps)
                 met = [r for r in results if r[0] < 0.12]
                 _, cap, pay, s = max(met, key=lambda r: r[1]) if met else min(results, key=lambda r: r[0])

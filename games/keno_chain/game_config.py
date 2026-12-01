@@ -1,7 +1,8 @@
 """Keno Chain (math id keno_chain): 40-number keno with a streak multiplier, extra balls and lucky multipliers.
 
-Every mode is one (level, picks) pair: Calm, Bold and Wild with 3, 4, 5, 6, 8 or 10 picks, Chain
-and Chain Max with 10. The design and its measurements are in MATH.md.
+Every mode is one (level, picks) pair: Calm, Bold, Wild and Yolo with 4, 6, 8 or 10 picks (one
+round each), Unbroken Chain and Golden Chain with 8 or 10 (five draws with a carried chain). The
+design and its measurements are in MATH.md.
 """
 
 from src.config.config import Config
@@ -46,6 +47,12 @@ class GameConfig(Config):
         self.kilau_round_numbers = R.KILAU_ROUND_NUMBERS
         self.kilau_round_share = R.KILAU_ROUND_SHARE
         self.soft_levels = R.SOFT_LEVELS
+        # bonus levels: five draws with a carried chain (bonus_calculations.py)
+        self.bonus_levels = R.BONUS_LEVELS
+        self.bonus_draws = R.BONUS_DRAWS
+        self.bonus_ladder = R.BONUS_LADDER
+        self.bonus_step = R.BONUS_STEP
+        self.bonus_start_rungs = R.BONUS_START_RUNGS
         self.max_extra = R.MAX_EXTRA
         self.lucky_values = R.LUCKY_VALUES
         self.top_streak = R.TOP_STREAK

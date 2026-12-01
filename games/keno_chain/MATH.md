@@ -1,7 +1,8 @@
 # Keno Chain: desain math
 
-Status: **math v3**, dibangun dan dihitung pasti 2026-11-28. **Belum diunggah ke Studio dan belum
-diberi tag git.** Menggantikan v2 (tag `keno-chain-math-v2`, diunggah 2026-11-27), yang ditolak
+Status: **math v4** untuk mode bonus (2026-12-01, lihat bagian "Math v4"; belum di-commit, belum
+diberi tag, belum diunggah) di atas **math v3**, dibangun 2026-11-28, susunan dan tabel akhir 2026-11-30, tag git
+`keno-chain-math-v3` (`4c85605`). **Belum diunggah ke Studio.** Menggantikan v2 (tag `keno-chain-math-v2`, diunggah 2026-11-27), yang ditolak
 reviewer Engine pada 2026-11-28 dengan tag "Weak Burst concept" dan "Limited gameplay depth".
 
 Riwayat: v1 = tag `keno-chain-math-v1` (Low dan High). v2 = tag `keno-chain-math-v2` (Calm, Bold,
@@ -9,6 +10,87 @@ Wild × 3, 4, 5, 6, 8, 10 angka; lucky ball menambah satu tingkat meter).
 
 Nama untuk pemain: lucky number, lucky ball, lucky round. Di kode dan di buku namanya masih
 `kilau` (`kilau`, `kilauValues`, `kilauRound`, `kilauHits`).
+
+## Math v4, 2026-12-01: mode bonus lima tarikan dengan rantai terbawa
+
+Dipilih pengguna 2026-12-01 ("A setuju": bentuk A dengan tangga curam, Golden Chain mulai dengan
+6 mata rantai dan 3 lucky number, lima tarikan). Alasannya: lima reviewer buta dan Engine membaca
+mode bonus sebagai "ronde biasa dengan warna lain" (kedalaman 5).
+
+**Aturan.** Satu pembelian = 5 tarikan dari 10 bola di angka yang sama. Tiap angka kena menambah
+satu mata rantai yang tidak pernah hilang. Pengali rantai naik satu tingkat tiap 3 mata rantai:
+1 · 2 · 3 · 5 · 10 · 25 · 50 · 100. Lucky number baru ditandai di tiap tarikan (Unbroken 1,
+Golden 3). Tiap tarikan membayar `tabel[kena] × pengali rantai sesudah kenanya × lucky`; pembelian
+membayar jumlahnya, paling banyak top win mode. Tanpa pengali streak, ronde lucky dan bola
+tambahan. Rinciannya di `readme.txt`.
+
+**Yang berbeda dari lembar usulan (`MATH-bonus-v4.md`).**
+- Angka contoh A2 di lembar itu salah (skrip studinya menghitung ganda massa di atas cap): RTP
+  contoh sebenarnya 85% dan 75%, bukan 96%. Hitungan sekarang (`bonus_calculations.py`) dicek
+  dengan pecahan pasti dan simulasi terpisah.
+- Langkah tangga 3 mata rantai untuk 8 dan 10 angka (usulan: 4 untuk 10 angka). Dengan 4, tingkat
+  teratas dicapai 1 banding 23 juta dan top win tidak terjangkau.
+- Bentuk tabel: badan rata dan ujung atas tinggi, bukan deret geometris. Hasilnya lebih baik dari
+  yang dijanjikan lembar itu (balik modal 26% sampai 28%, bukan 17%).
+
+**Hasil (hitungan pasti, lookup table terbit).**
+
+| Mode | Tabel per tarikan | RTP | Std | Menang | Balik modal | Median | Top win | Peluang top |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| chain_8 | 0 · 0 · 0,3 · 0,5 · 0,7 · 1,9 · 10 · 165 · 2500 | 96,655% | 7,43 | 99,5% | 26,5% | 0,56× | 50.000× | 1 banding 1,25 juta |
+| chain_10 | 0 · 0 · 0,1 · 0,2 · 0,4 · 0,7 · 1,2 · 7,5 · 130 · 1500 · 5000 | 96,564% | 6,71 | 100% | 25,6% | 0,51× | 50.000× | 1 banding 2,04 juta |
+| chainmax_8 | 0 · 0 · 0,5 · 0,7 · 1 · 2,7 · 13,5 · 200 · 5000 | 96,634% | 3,79 | 99,5% | 27,9% | 0,55× | 100.000× | 1 banding 177 ribu |
+| chainmax_10 | 0 · 0 · 0,2 · 0,3 · 0,5 · 1,1 · 2,5 · 13 · 170 · 5000 · 5000 | 96,568% | 2,91 | 100% | 28,5% | 0,57× | 100.000× | 1 banding 433 ribu |
+
+Pembanding v3: balik modal 9,6% sampai 18,9%, menang 47% sampai 89%, std 6,8 sampai 26. Std dan
+median dalam kelipatan harga mode. Rata-rata mata rantai di akhir: 10 (chain_8), 12,5 (chain_10),
+16 (chainmax_8), 18,5 (chainmax_10).
+
+**Verifikasi (2026-12-01).**
+- `verify_books.py`: tiap tarikan tiap buku dihitung ulang dari angkanya; rantai dan total
+  diikuti; kena per tarikan dalam 0,35% dari tarikan nyata; simulasi tarikan nyata 2 juta
+  pembelian per mode: 96,66% / 96,29% / 96,24% / 96,74% terhadap lookup 96,65% / 96,56% / 96,63%
+  / 96,57% (dalam galat sampel).
+- `exact_check.py`: rata-rata tanpa top win dengan pecahan pasti sama dengan hitungan (sampai
+  12 angka); cap diuji dengan top win kecil, pecahan pasti, sama.
+- Audit Engine (`math_audit.py`): uji kritis lolos, 0 kelas risiko gagal, tidak ada yang ditandai
+  di chain_8 dan chain_10. chainmax: pita kemenangan di bawah 1× bet kosong (bayaran terkecilnya
+  1,5× bet; wajar untuk mode 100×).
+- `utils.rgs_verification`: format lolos; peringatan ETL untuk chainmax adalah angka SDK untuk
+  mode berbayar yang sudah dikenal salah (lihat referensi pipeline), bukan batas Engine.
+
+**Buku.** Total pembelian punya distribusi pasti; tiap buku membawa bagian peluangnya (lihat
+`readme.txt`, "Books"). Sekitar 101 ribu buku per mode, 21 sampai 26 MB terkompresi.
+
+**Belum dikerjakan.** Diunggah ke Studio (math di Studio masih v2), tag, commit.
+
+## Perubahan 2026-12-01 (sesudah review berskor 30 November)
+
+Pengguna meminta temuan math review diperbaiki dan menyerahkan pilihannya ("buat keputusan mu
+sendiri"). Yang di bawah ini pilihan perancang, belum dilihat pengguna.
+
+- **calm_10: tabel baru** 0 · 0 · 0,2 · 0,3 · 0,4 · 0,7 · 1 · 1,6 · 2,8 · 4 · 35 (tadinya
+  … 1,1 · 1,4 · 1,7 · 5,6 · 8,1). Puncak 1.000× sekarang tercapai 1 banding 4.653.306 ronde
+  (tadinya 1 banding 8.897.454, dekat patokan Engine 1 banding 10 juta). RTP 96,532%, std 2,99
+  (tadinya 2,82), menang 80,1%, balik modal 23,4% (keduanya tidak berubah: ditentukan oleh
+  peluang jumlah kena, bukan oleh tabel).
+- **Mode bonus tidak diubah, dan alasannya.** Review mencatat pembelian jarang balik modal
+  (chain_8 9,6%, chain_10 15,3%, chainmax_8 17,5%, chainmax_10 18,9%). Pencarian ulang
+  (`design_tables.py`, 14 susunan sasaran) menunjukkan tabel sekarang sudah di batas: chain_10 dan
+  chainmax_10 tidak bisa dinaikkan sama sekali tanpa kehilangan lebih banyak di tempat lain; chain_8
+  hanya sampai 12,9% dengan std 26 → 10 dan puncak 1 banding 158 ribu → 3,4 juta; chainmax_8
+  sampai 21,2% dengan std 8,6 → 4,8 dan puncak 1 banding 62 ribu → 605 ribu. Sebabnya struktural:
+  rata-rata pengali di mode ini 3 sampai 6, jadi RTP dibawa oleh ronde berpengali, dan "balik
+  modal" hanya naik bila ekor itu dipangkas. Itu menukar rasa yang Anda terima 30 November
+  (8 angka lebih tajam) dengan angka yang tidak pernah menjadi tag reviewer. Bila Anda tetap
+  ingin: pilihan paling murah adalah chainmax_8 = 0 · 0 · 0 · 17 · 33 · 67 · 145 · 295 · 870.
+- Buku ke-20 mode dibangun ulang (`run.py`); `verify_books.py` cocok di 20 mode; `math_audit.py`:
+  uji kritis lolos, 0 kelas risiko gagal, taruhan dasar terbesar $500. Batas Engine dibaca ulang
+  dari halaman langsung 2026-12-01: tidak berubah.
+- `math_targets.json`: rentang std calm_10 digeser ke 2,69 sampai 3,29 (±10% dari 2,99), karena
+  tabelnya sengaja diubah.
+- **Tag `keno-chain-math-v3` menunjuk ke tabel sebelum perubahan ini.** Belum diberi tag baru,
+  belum diunggah ke Studio.
 
 ## Susunan dan tabel 2026-11-30 (menggantikan tabel 2026-11-28 di bawah)
 
@@ -103,8 +185,8 @@ Verifikasi 2026-11-30:
 - Server game lokal 2026-11-30: 16 mode 1× dan chain_8, chain_10 dimainkan lewat layar game; mode
   yang dikirim benar dan setiap buku lolos pemeriksaan frontend.
 
-Sudah disesuaikan: `readme.txt`, `math_targets.json`, frontend dan server game lokal.
-Belum: unggah ke Studio, tag git.
+Sudah disesuaikan: `readme.txt` (tabel chain_8 dan chainmax_8 diperbarui 2026-12-01), `math_targets.json`,
+frontend dan server game lokal. Belum: unggah ke Studio.
 
 ## Apa yang berubah di v3, dan mengapa
 

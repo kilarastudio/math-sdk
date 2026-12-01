@@ -5,7 +5,8 @@ import random
 from itertools import accumulate
 
 from game_override import GameStateOverride
-from game_calculations import mode_classes, HIT, KILAU
+from game_calculations import mode_classes, MISS, HIT, KILAU
+from bonus_calculations import Bonus, book_plan, value_combos
 
 
 class GameState(GameStateOverride):
@@ -46,12 +47,93 @@ class GameState(GameStateOverride):
         numbers = [hits.pop() if ball == HIT else glows.pop() if ball == KILAU else misses.pop() for ball in pattern]
         return selected, marked, [value_of[n] for n in marked], numbers
 
+    _bonus = {}
+
+    def bonus_for(self, mode: str) -> tuple:
+        """(the exact distribution of a bonus mode, its plan: one (total, probability) per book)."""
+        if mode not in self._bonus:
+            self._bonus.clear()  # a mode's layers are large: keep one mode at a time
+            level, picks = mode.rsplit("_", 1)
+            bonus = Bonus(level, int(picks))
+            self._bonus[mode] = (bonus, book_plan(bonus, self.config.min_books))
+        return self._bonus[mode]
+
+    def run_bonus(self, sim: int):
+        """A purchase of a bonus level: five draws on the same numbers, the chain carried."""
+        config = self.config
+        level, picks, balls, _ = config.mode_parts(self.betmode)
+        bonus, plan = self.bonus_for(self.betmode)
+        total, _ = plan[sim]
+        draws = bonus.sample(total, random)
+        board = range(1, config.board_numbers + 1)
+        selected = sorted(random.sample(board, picks))
+        others = [n for n in board if n not in selected]
+        faces = list(config.lucky_values)
+        chances = [config.lucky_values[v] for v in faces]
+        links = bonus.start
+        paid = 0
+        cap = int(round(config.mode_cap[self.betmode] * 100))
+        for at, (hits, drawn, lucky, after, tenths) in enumerate(draws):
+            marked = sorted(random.sample(others, bonus.marked))
+            plain = [n for n in others if n not in marked]
+            pattern = [HIT] * hits + [KILAU] * drawn + [MISS] * (balls - hits - drawn)
+            random.shuffle(pattern)
+            hit_numbers = random.sample(selected, hits)
+            glows = random.sample(marked, drawn)
+            misses = random.sample(plain, balls - hits - drawn)
+            value_of = {n: random.choices(faces, chances)[0] for n in marked}
+            if drawn:
+                # a draw that pays nothing may show any values; a paying draw shows its multiplier
+                combos, weights = value_combos(config.lucky_values, drawn, lucky)
+                for n, v in zip(glows, random.choices(combos, weights)[0]):
+                    value_of[n] = v
+            numbers = [hit_numbers.pop() if ball == HIT else glows.pop() if ball == KILAU else misses.pop() for ball in pattern]
+            paid = min(cap, paid + tenths * 10)
+            self.book.add_event(
+                {
+                    "index": len(self.book.events),
+                    "type": "draw",
+                    "level": level,
+                    "picks": picks,
+                    "draws": balls,
+                    "extra": 0,
+                    # the draw's place in the purchase
+                    "round": at + 1,
+                    "rounds": len(draws),
+                    "selected": selected,
+                    "kilau": marked,
+                    "kilauValues": [value_of[n] for n in marked],
+                    "kilauRound": False,
+                    "numbers": numbers,
+                    "pattern": pattern,
+                    "hits": hits,
+                    "kilauHits": drawn,
+                    # the chain before and after this draw's hits, and the multiplier it gives the draw
+                    "linksBefore": links,
+                    "links": after,
+                    "multiplier": config.bonus_ladder[min(after // bonus.step, len(config.bonus_ladder) - 1)],
+                    "luckyMultiplier": lucky,
+                    "pay": bonus.table[hits] * 10,
+                    # this draw's win and the purchase's total so far, in hundredths of the base bet
+                    "win": tenths * 10,
+                    "total": paid,
+                }
+            )
+            links = after
+        assert paid == min(cap, total * 10), (self.betmode, sim, paid, total)
+        self.win_manager.update_spinwin(paid / 100)
+        self.win_manager.update_gametype_wins(self.gametype)
+        self.evaluate_finalwin()
+
     def run_spin(self, sim, simulation_seed=None):
         self.reset_seed(sim)
         self.repeat = True
         while self.repeat:
             self.reset_book()
             level, picks, draws, _ = self.config.mode_parts(self.betmode)
+            if level in self.config.bonus_levels:
+                self.run_bonus(sim)
+                continue
             keys, drawn_from = self.classes_for(self.betmode)
             key = keys[sim % len(keys)]
             kilau, hits, run, values = key

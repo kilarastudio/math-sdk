@@ -1,5 +1,5 @@
 {
- "_note": "Math v3, layout of 2026-11-30 (Calm, Bold, Wild, Yolo x 4, 6, 8, 10 numbers; bonus modes with 8 or 10). Exact: ranges are tight because nothing is sampled. std in bets of the mode. back = share of rounds that win their cost or more: the feel each level was designed for.",
+ "_note": "Math v3, layout of 2026-11-30 (Calm, Bold, Wild, Yolo x 4, 6, 8, 10 numbers; bonus modes with 8 or 10). Exact: ranges are tight because nothing is sampled. std in bets of the mode. back = share of rounds that win their cost or more: the feel each level was designed for. Bonus modes: math v4 (2026-12-01), five draws with a carried chain; exact.",
  "calm_4": {
   "rtp": [
    0.965,
@@ -88,8 +88,8 @@
    1.0
   ],
   "std": [
-   2.68,
-   2.96
+   2.69,
+   3.29
   ],
   "max_win": [
    1000.0,
@@ -426,8 +426,8 @@
    10.0
   ],
   "std": [
-   24.71,
-   27.31
+   7.06,
+   7.8
   ],
   "max_win": [
    50000.0,
@@ -435,11 +435,11 @@
   ],
   "max_win_every": [
    null,
-   10000000
+   9000000
   ],
   "hit": [
-   0.456,
-   0.476
+   0.985,
+   1.0
   ]
  },
  "chain_10": {
@@ -452,8 +452,8 @@
    10.0
   ],
   "std": [
-   15.19,
-   16.79
+   6.37,
+   7.05
   ],
   "max_win": [
    50000.0,
@@ -461,11 +461,11 @@
   ],
   "max_win_every": [
    null,
-   10000000
+   9000000
   ],
   "hit": [
-   0.88,
-   0.9
+   0.99,
+   1.0
   ]
  },
  "chainmax_8": {
@@ -478,8 +478,8 @@
    100.0
   ],
   "std": [
-   8.24,
-   9.11
+   3.6,
+   3.98
   ],
   "max_win": [
    100000.0,
@@ -487,11 +487,11 @@
   ],
   "max_win_every": [
    null,
-   10000000
+   9000000
   ],
   "hit": [
-   0.458,
-   0.478
+   0.985,
+   1.0
   ]
  },
  "chainmax_10": {
@@ -504,8 +504,8 @@
    100.0
   ],
   "std": [
-   6.41,
-   7.09
+   2.76,
+   3.06
   ],
   "max_win": [
    100000.0,
@@ -513,11 +513,11 @@
   ],
   "max_win_every": [
    null,
-   10000000
+   9000000
   ],
   "hit": [
-   0.651,
-   0.671
+   0.99,
+   1.0
   ]
  }
 }

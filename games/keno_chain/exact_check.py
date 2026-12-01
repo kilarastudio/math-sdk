@@ -2,10 +2,15 @@
 
     python3 games/keno_chain/exact_check.py
 
-It follows the draw ball by ball with real probabilities (a Markov chain over: balls drawn, hits,
+The four risk levels: it follows the draw ball by ball with real probabilities (a Markov chain over: balls drawn, hits,
 lucky balls drawn and the sum of their values, the run and the best run), instead of enumerating
 patterns and counting ordered draws. Its only inputs are the rules as readme.txt states them and
 the pay tables. It prints its RTP beside the RTP of the published lookup table.
+
+The bonus levels (five draws with a carried chain): the mean of a purchase without the top win is
+computed from the links alone with exact fractions, and must equal what bonus_calculations finds
+(its capped mean plus what the cap cuts off). The capping itself is checked with a small top win,
+where every total can be followed with exact fractions.
 """
 import csv
 import os
@@ -16,7 +21,9 @@ import rules as R
 
 LADDER = {0: 1, 1: 1, 2: 2, 3: 3, 4: 5, 5: 10, 6: 15, 7: 25}
 VALUES = {2: 10, 3: 6, 5: 3, 10: 1}
-SOFT = ("chain", "chainmax")
+SOFT = ()
+BONUS = ("chain", "chainmax")
+BONUS_LADDER = [1, 2, 3, 5, 10, 25, 50, 100]
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -65,6 +72,60 @@ def distribution(level, picks, draws, lucky_numbers):
     return done
 
 
+def bonus_uncapped(level, picks):
+    """Mean of a bonus purchase with no top win, in costs: links only, exact fractions.
+
+    The chain is followed draw by draw (links never fall, a rung every 3 links, Golden Chain
+    starts with 6); a draw's mean pay is table[hits] x rung x the mean lucky multiplier of the
+    lucky balls it draws.
+    """
+    from math import comb
+    marked, start = (3, 6) if level == "chainmax" else (1, 0)
+    pay = R.PAY_TABLES[level][picks]
+    total_value = sum(VALUES.values())
+    one = Fr(sum(v * w for v, w in VALUES.items()), total_value)
+    states, mean = {start: Fr(1)}, Fr(0)
+    for _ in range(5):
+        out = defaultdict(Fr)
+        for links, p in states.items():
+            for h in range(min(picks, 10) + 1):
+                for k in range(min(marked, 10 - h) + 1):
+                    q = Fr(comb(picks, h) * comb(marked, k) * comb(40 - picks - marked, 10 - h - k), comb(40, 10))
+                    after = links + h
+                    mean += p * q * Fr(str(pay[h])) * BONUS_LADDER[min(after // 3, 7)] * (k * one if k else 1)
+                    out[after] += p * q
+        states = out
+    return float(mean / Fr(str(R.LEVEL_COST[level])))
+
+
+def bonus_small_cap(level, picks, cap):
+    """RTP of a bonus purchase with a small top win `cap` (base bets): every total, exact fractions."""
+    from math import comb
+    marked, start = (3, 6) if level == "chainmax" else (1, 0)
+    pay = R.PAY_TABLES[level][picks]
+    total_value = sum(VALUES.values())
+    states = {(start, Fr(0)): Fr(1)}
+    for _ in range(5):
+        out = defaultdict(Fr)
+        for (links, total), p in states.items():
+            for h in range(min(picks, 10) + 1):
+                for k in range(min(marked, 10 - h) + 1):
+                    q = Fr(comb(picks, h) * comb(marked, k) * comb(40 - picks - marked, 10 - h - k), comb(40, 10))
+                    sums = {0: Fr(1)}
+                    for _ in range(k):
+                        nxt = defaultdict(Fr)
+                        for s, ps in sums.items():
+                            for v, w in VALUES.items():
+                                nxt[s + v] += ps * Fr(w, total_value)
+                        sums = nxt
+                    after = links + h
+                    for s, ps in sums.items():
+                        win = Fr(str(pay[h])) * BONUS_LADDER[min(after // 3, 7)] * (s if s else 1)
+                        out[(after, min(cap, total + win))] += p * q * ps
+        states = out
+    return float(sum(p * total for (_, total), p in states.items()) / Fr(str(R.LEVEL_COST[level])))
+
+
 def rtp(level, picks):
     name = f"{level}_{picks}"
     pay, cap, cost = R.PAY_TABLES[level][picks], R.MODE_CAP[name], R.LEVEL_COST[level]
@@ -97,6 +158,18 @@ if __name__ == "__main__":
     for level in R.LEVELS:
         for picks in R.LEVEL_PICKS[level]:
             name = f"{level}_{picks}"
+            if level in BONUS:
+                # two checks of bonus_calculations: its mean without the top win, and a small top win
+                from bonus_calculations import Bonus
+                full = Bonus(level, picks, keep_layers=False)
+                a, b = bonus_uncapped(level, picks), full.stats()["rtp"] + full.stats()["cut_off"]
+                small = 30 if level == "chain" else 300
+                c, d = bonus_small_cap(level, picks, small), Bonus(level, picks, cap=small, keep_layers=False).stats()["rtp"]
+                look = lookup_rtp(name, R.LEVEL_COST[level])
+                worst = max(worst, abs(a - b), abs(c - d))
+                print(f"{name:12s} no top win: fractions {100 * a:.6f}%, computed {100 * b:.6f}%   top win {small}x: fractions {100 * c:.6f}%, "
+                      f"computed {100 * d:.6f}%   lookup table {100 * look:.6f}% (computed {100 * full.stats()['rtp']:.6f}%)", flush=True)
+                continue
             a, b = rtp(level, picks), lookup_rtp(name, R.LEVEL_COST[level])
             worst = max(worst, abs(a - b))
             print(f"{name:12s} ball by ball {100 * a:.6f}%   lookup table {100 * b:.6f}%   difference {abs(a - b):.2e}", flush=True)

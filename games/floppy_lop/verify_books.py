@@ -9,17 +9,19 @@ For every book of every mode it follows the events and checks that:
   bottom, in a rabbitFlop event; it covers 1 or 2 further cells of its own row in one direction,
   never reel 1, a pillow, another rabbit or a cell covered earlier; it keeps its one cell only
   when no neighbour was free, and a 3-cell Big Flop needs both cells free;
-* the ways paid are exactly the board's ways (found here by an independent count): a symbol on
-  reel 1 running 3+ reels left to right, rabbits substituting, paid per way, with ways through a
-  rabbit times the Fluffle;
-* the base game pays rabbits x1 and starts every round without sleepers;
-* Flop Time starts with the rabbits the pillows bring (3: one, 4: two, 5: three), asleep; every
-  sleeping cell is wild on every later board; new rabbits fall asleep too; Fluffle is
-  2 ** (rabbits asleep - 1), capped at 256;
-* never alone: a session that started with one rabbit and still has one after free spin 5's
-  rabbits have fallen gets one rabbit on free spin 5 on a free cell (no pillow, no sleeper), and
+* every rabbit carries a number its table holds (by game type and cells covered);
+* the lines paid are exactly the board's 15 lines (evaluated here independently): 3+ of a kind
+  left to right from reel 1, rabbits substituting, paid times the sum of the numbers of the
+  rabbits the line crosses (each rabbit once), or times 1 without a rabbit;
+* the base game starts every round without rabbits, and its rabbits leave after the spin;
+* Flop Time starts with the rabbits the pillows bring (3: one, 4: two, 5: three), asleep, with
+  numbers from the tier's table; every sleeping cell is wild on every later board; a new rabbit
+  falls asleep too, doubles the number of every rabbit already asleep (up to 5,000) and adds
+  one free spin;
+* never alone: a session that started with one rabbit and still has one after free spin 3's
+  rabbits have fallen gets one rabbit on free spin 3 on a free cell (no pillow, no sleeper), and
   no other session or spin gets one;
-* 3+ pillows award 10 free spins and 5 more on a retrigger; a bought round shows exactly the
+* 3+ pillows award 7 free spins and 5 more on a retrigger; a bought round shows exactly the
   pillows its mode names;
 * the round's payout is the sum of its wins, capped at the max win, and equals the lookup table.
 
@@ -36,24 +38,37 @@ import zstandard as zstd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLISH = os.path.join(HERE, "library", "publish_files")
-REELS, ROWS = 5, 4
+REELS, ROWS = 5, 5
 PAD = 1  # reveal boards and cells carry one padding row above
 BOUGHT = {"flop_time": 3, "snuggle": 4, "fluffle": 5}
 MIN_RABBITS = {"flop_spin": 1}  # rabbits on every base board at least
 RABBITS = {3: 1, 4: 2, 5: 3}
-CAP_FLUFFLE = 256
-NEVER_ALONE_SPIN = 5
-MAX_WIN = 25000
+NUMBER_CAP = 5000
+NEVER_ALONE_SPIN = 3
+FREE_SPINS = 7
+SPINS_PER_RABBIT = 1
+MAX_WIN = 50000
 PAYS = {
-    "H1": (0.2, 0.5, 1.0),
-    "H2": (0.2, 0.4, 0.8),
-    "H3": (0.1, 0.3, 0.6),
-    "H4": (0.1, 0.2, 0.5),
-    "L1": (0.1, 0.2, 0.4),
-    "L2": (0.1, 0.2, 0.3),
-    "L3": (0.1, 0.2, 0.3),
-    "L4": (0.1, 0.2, 0.3),
+    "H1": (1.2, 4.0, 12.0),
+    "H2": (0.8, 2.5, 8.0),
+    "H3": (0.6, 2.0, 5.0),
+    "H4": (0.5, 1.2, 4.0),
+    "L1": (0.3, 0.6, 2.0),
+    "L2": (0.2, 0.6, 1.5),
+    "L3": (0.2, 0.5, 1.2),
+    "L4": (0.2, 0.5, 1.2),
 }
+LINES = [
+    [0, 0, 0, 0, 0], [1, 1, 1, 1, 1], [2, 2, 2, 2, 2], [3, 3, 3, 3, 3], [4, 4, 4, 4, 4],
+    [0, 1, 2, 1, 0], [4, 3, 2, 3, 4], [1, 2, 3, 2, 1], [3, 2, 1, 2, 3], [2, 1, 0, 1, 2],
+    [2, 3, 4, 3, 2], [0, 0, 1, 0, 0], [4, 4, 3, 4, 4], [1, 0, 0, 0, 1], [3, 4, 4, 4, 3],
+]  # fmt: skip
+# Numbers a rabbit may land with: game type -> cells covered -> values.
+NUMBERS = {
+    "basegame": {1: {2, 3, 5, 10, 25, 50, 100}, 2: {2, 3, 5, 10, 25, 50, 100}, 3: {3, 5, 10, 25, 50, 100}},
+    "freegame": {k: {2, 3, 5, 25, 50, 100, 250, 500} for k in (1, 2, 3)},
+}
+START_NUMBERS = {3: None, 4: {5, 10, 25, 50, 100, 250, 500}, 5: {10, 25, 50, 100, 250, 500}}
 
 
 class Broken(Exception):
@@ -69,25 +84,29 @@ def cell(c) -> tuple:
     return (c["reel"], c["row"] - PAD)
 
 
-def ways(board, fluffle) -> dict:
-    """{symbol: (kind, ways, ways through a rabbit, win in cents)} for every paying symbol."""
+def lines(board, owner, numbers) -> dict:
+    """{line index: (symbol, kind, multiplier, rabbits crossed, win in cents)} for every paying line."""
     out = {}
-    for sym in dict.fromkeys(board[0]):
+    for index, line in enumerate(LINES, start=1):
+        sym = board[0][line[0]]
         if sym not in PAYS:
             continue
-        kind, all_ways, plain = 0, 1, 1
-        for column in board:
-            same = column.count(sym)
-            wild = column.count("W")
-            if same + wild == 0:
+        kind, crossed = 1, []
+        for reel in range(1, REELS):
+            name = board[reel][line[reel]]
+            if name == sym:
+                kind += 1
+            elif name == "W":
+                kind += 1
+                rabbit = owner[(reel, line[reel])]
+                if rabbit not in crossed:
+                    crossed.append(rabbit)
+            else:
                 break
-            kind += 1
-            all_ways *= same + wild
-            plain *= same
         if kind < 3:
             continue
-        pay_cents = round(PAYS[sym][kind - 3] * 100)
-        out[sym] = (kind, all_ways, all_ways - plain, pay_cents * (plain + fluffle * (all_ways - plain)))
+        mult = sum(numbers[r] for r in crossed) if crossed else 1
+        out[index] = (sym, kind, mult, crossed, round(PAYS[sym][kind - 3] * 100) * mult)
     return out
 
 
@@ -121,33 +140,42 @@ def verify(book: dict, mode: str, payout_cents: int) -> None:
     events = book["events"]
     i = 0
     paid = 0
-    state = {"type": "basegame", "fs": 0, "total": 0, "asleep": [], "body": set(), "start": 0}
+    state = {"type": "basegame", "fs": 0, "total": 0, "numbers": [], "owner": {}, "start": 0}
 
-    def fluffle():
-        if state["type"] != "freegame" or not state["asleep"]:
-            return 1
-        return min(2 ** (len(state["asleep"]) - 1), CAP_FLUFFLE)
+    def add_rabbit(f, cells, sleep):
+        """Check the rabbit's number, id and the numbers after it came; register it."""
+        if sleep:
+            state["numbers"] = [min(n * 2, NUMBER_CAP) for n in state["numbers"]]
+        need(f["id"] == len(state["numbers"]), f"rabbit id {f['id']}, expected {len(state['numbers'])}")
+        need(f["number"] in NUMBERS[state["type"]][len(cells)], f"a {len(cells)}-cell rabbit carries x{f['number']}")
+        state["numbers"].append(f["number"])
+        for c in cells:
+            state["owner"][c] = f["id"]
+        need(f["numbers"] == state["numbers"], f"numbers {f['numbers']}, expected {state['numbers']}")
+        need(f["asleep"] == sleep, "asleep flag is wrong")
+        extra = SPINS_PER_RABBIT if sleep else 0
+        need(f["extraSpins"] == extra, f"a rabbit adds {f['extraSpins']} spins, expected {extra}")
+        state["total"] += extra
 
     board = None
-    pending_board = False
-    covered = set()
     reveal_pillows = 0
-    never_alone_due = False
     while i < len(events):
         e = events[i]
         t = e["type"]
         if t == "reveal":
             need(e["gameType"] == state["type"], "reveal game type does not match")
             board = [[s["name"] for s in reel[PAD : PAD + ROWS]] for reel in e["board"]]
-            need(all(len(reel) == ROWS for reel in board) and len(board) == REELS, "board is not 5x4")
+            need(all(len(reel) == ROWS for reel in board) and len(board) == REELS, "board is not 5x5")
             need("W" not in board[0], "a rabbit stands on reel 1")
-            if state["type"] == "basegame":
+            free_game = state["type"] == "freegame"
+            if not free_game:
+                need(not state["numbers"], "the base game starts with a rabbit on the board")
                 need(sum(reel.count("W") for reel in board) >= MIN_RABBITS.get(mode, 0), f"{mode}: a base board without its rabbit")
-            for r, y in state["body"]:
+            for r, y in state["owner"]:
                 need(board[r][y] == "W", f"sleeping cell {r, y} is not wild on the new board")
             reveal_pillows = sum(reel.count("S") for reel in board)
-            covered = set(state["body"])
-            landing = [(r, y) for r in range(1, REELS) for y in range(ROWS) if board[r][y] == "W" and (r, y) not in state["body"]]
+            covered = set(state["owner"])
+            landing = [(r, y) for r in range(1, REELS) for y in range(ROWS) if board[r][y] == "W" and (r, y) not in covered]
             # The rabbits fall in order.
             for at in landing:
                 if at in covered:
@@ -158,64 +186,55 @@ def verify(book: dict, mode: str, payout_cents: int) -> None:
                 need(cell(f["at"]) == at and not f["guaranteed"], f"rabbit {cell(f['at'])} falls, expected {at}")
                 cells = check_flop(board, f, covered)
                 covered.update(cells)
-                if state["type"] == "freegame":
-                    state["asleep"].append(cells)
-                    state["body"].update(cells)
-                need(f["fluffle"] == fluffle(), f"fluffle {f['fluffle']}, expected {fluffle()}")
-                need(f["asleep"] == (len(state["asleep"]) if state["type"] == "freegame" else 0), "asleep count is wrong")
-            never_alone_due = (
-                state["type"] == "freegame"
-                and state["fs"] == NEVER_ALONE_SPIN
-                and state["start"] == 1
-                and len(state["asleep"]) == 1
-            )
-            if never_alone_due:
-                need(i + 1 < len(events) and events[i + 1]["type"] == "rabbitFlop", "a lone rabbit gets no company on free spin 5")
+                add_rabbit(f, cells, free_game)
+            if free_game and state["fs"] == NEVER_ALONE_SPIN and state["start"] == 1 and len(state["numbers"]) == 1:
+                need(i + 1 < len(events) and events[i + 1]["type"] == "rabbitFlop", f"a lone rabbit gets no company on free spin {NEVER_ALONE_SPIN}")
                 i += 1
                 f = events[i]
                 at = cell(f["at"])
                 need(f["guaranteed"], "the never-alone rabbit is not marked")
-                need(at[0] >= 1 and at not in state["body"] and board[at[0]][at[1]] not in ("S", "W"), f"never-alone rabbit lands on {at}")
+                need(at[0] >= 1 and at not in covered and board[at[0]][at[1]] not in ("S", "W"), f"never-alone rabbit lands on {at}")
                 board[at[0]][at[1]] = "W"
                 cells = check_flop(board, f, covered)
                 covered.update(cells)
-                state["asleep"].append(cells)
-                state["body"].update(cells)
-                need(f["fluffle"] == fluffle(), "fluffle after the never-alone rabbit is wrong")
+                add_rabbit(f, cells, True)
             need(not (i + 1 < len(events) and events[i + 1]["type"] == "rabbitFlop"), "an extra rabbit falls")
-            pending_board = True
-            if state["type"] == "freegame":
+            if free_game:
                 k = i + 1
                 while k < len(events) and events[k]["type"] in ("winInfo", "setWin", "setTotalWin", "wincap"):
                     k += 1
                 retriggers = k < len(events) and events[k]["type"] == "freeSpinRetrigger"
                 capped = any(events[x]["type"] == "wincap" for x in range(i + 1, k))
                 need(retriggers == (reveal_pillows >= 3) or capped, f"{reveal_pillows} pillows on a free spin, retrigger {retriggers}")
-            expected = ways(board, fluffle())
-            spin_total = sum(w[3] for w in expected.values())
+            expected = lines(board, state["owner"], state["numbers"])
+            spin_total = sum(w[4] for w in expected.values())
             # The next winInfo (if any) belongs to this board.
             j = i + 1
             if spin_total:
                 need(j < len(events) and events[j]["type"] == "winInfo", "a paying board has no winInfo")
-                got = {w["symbol"]: w for w in events[j]["wins"]}
-                need(set(got) == set(expected), f"symbols paid {sorted(got)}, expected {sorted(expected)}")
+                got = {w["meta"]["lineIndex"]: w for w in events[j]["wins"]}
+                need(len(got) == len(events[j]["wins"]), "a line is paid twice")
+                need(set(got) == set(expected), f"lines paid {sorted(got)}, expected {sorted(expected)}")
                 # A board that takes the round to the max win shows its wins cut at the cap.
                 capped = paid + spin_total >= MAX_WIN * 100
-                for sym, (kind, all_ways, wild_ways, cents) in expected.items():
-                    w = got[sym]
-                    need(w["kind"] == kind and w["meta"]["ways"] == all_ways and w["meta"]["fluffleWays"] == wild_ways,
-                         f"{sym}: kind/ways {w['kind']}/{w['meta']['ways']}/{w['meta']['fluffleWays']}, expected {kind}/{all_ways}/{wild_ways}")
+                for index, (sym, kind, mult, crossed, cents) in expected.items():
+                    w = got[index]
+                    need(w["symbol"] == sym and w["kind"] == kind, f"line {index}: {w['kind']} {w['symbol']}, expected {kind} {sym}")
+                    need(w["meta"]["multiplier"] == mult and w["meta"]["rabbits"] == crossed,
+                         f"line {index}: x{w['meta']['multiplier']} through {w['meta']['rabbits']}, expected x{mult} through {crossed}")
+                    need([(p["reel"], p["row"] - PAD) for p in w["positions"]] == [(r, LINES[index - 1][r]) for r in range(kind)],
+                         f"line {index}: positions are not the line's first {kind} cells")
                     if capped:
-                        need(round(w["win"]) <= cents, f"{sym} pays {w['win']}, more than {cents}")
+                        need(round(w["win"]) <= cents, f"line {index} pays {w['win']}, more than {cents}")
                     else:
-                        need(round(w["win"]) == cents, f"{sym} pays {w['win']}, expected {cents}")
+                        need(round(w["win"]) == cents, f"line {index} pays {w['win']}, expected {cents}")
                 if capped:
                     need(any(events[x]["type"] == "wincap" for x in range(j, min(j + 4, len(events)))), "the max win is passed without a wincap event")
                 else:
                     need(round(events[j]["totalWin"]) == spin_total, "winInfo total is wrong")
                 paid += spin_total
             else:
-                need(not (j < len(events) and events[j]["type"] == "winInfo"), "a board without ways pays")
+                need(not (j < len(events) and events[j]["type"] == "winInfo"), "a board without a line pays")
         elif t == "rabbitFlop":
             raise Broken("a rabbit falls outside a reveal")
         elif t == "freeSpinRetrigger":
@@ -226,28 +245,31 @@ def verify(book: dict, mode: str, payout_cents: int) -> None:
             pillows = reveal_pillows
             need(state["type"] == "basegame", "freeSpinTrigger inside Flop Time")
             need(pillows >= 3, f"free spins with {pillows} pillows")
-            need(e["totalFs"] == 10, f"{e['totalFs']} free spins awarded, expected 10")
+            need(e["totalFs"] == FREE_SPINS, f"{e['totalFs']} free spins awarded, expected {FREE_SPINS}")
             if mode in BOUGHT:
                 need(pillows == BOUGHT[mode], f"{mode} shows {pillows} pillows")
-            state.update(type="freegame", total=10, fs=0)
+            state.update(type="freegame", total=FREE_SPINS, fs=0, numbers=[], owner={})
             need(events[i + 1]["type"] == "rabbitsEnter", "Flop Time starts without its rabbits")
             i += 1
             enter = events[i]
-            n = RABBITS[min(pillows, 5)]
+            tier = min(pillows, 5)
+            n = RABBITS[tier]
             need(len(enter["rabbits"]) == n, f"{len(enter['rabbits'])} rabbits for {pillows} pillows")
             body = set()
             blank = [["." for _ in range(ROWS)] for _ in range(REELS)]
-            for cells_json in enter["rabbits"]:
-                cells = [cell(c) for c in cells_json]
+            for index, rabbit in enumerate(enter["rabbits"]):
+                cells = [cell(c) for c in rabbit["cells"]]
                 need(cells[0][0] >= 1 and cells[0] not in body, f"a starting rabbit lands on {cells[0]}")
                 blank[cells[0][0]][cells[0][1]] = "W"
-                fake = {"at": cells_json[0], "cells": cells_json[1:], "bigFlop": len(cells) == 3}
+                fake = {"at": rabbit["cells"][0], "cells": rabbit["cells"][1:], "bigFlop": len(cells) == 3}
                 check_flop(blank, fake, body)
                 body.update(cells)
-                state["asleep"].append(cells)
-            state["body"] = body
+                allowed = START_NUMBERS[tier] or NUMBERS["freegame"][len(cells)]
+                need(rabbit["number"] in allowed, f"a starting rabbit of {pillows} pillows carries x{rabbit['number']}")
+                state["numbers"].append(rabbit["number"])
+                for c in cells:
+                    state["owner"][c] = index
             state["start"] = n
-            need(enter["fluffle"] == fluffle(), "starting fluffle is wrong")
         elif t == "updateFreeSpin":
             state["fs"] += 1
             need(e["amount"] == state["fs"] and e["total"] == state["total"], "free spin count is wrong")

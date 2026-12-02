@@ -1,10 +1,10 @@
-"""Flop Wild: rabbits land, fall sideways into wilds, and sleep through Flop Time."""
+"""Numbered rabbits: they land, fall sideways into wilds, and sleep through Flop Time."""
 
 import random
 
 from game_calculations import GameCalculations
 from game_events import rabbits_enter_event, rabbit_flop_event
-from src.calculations.ways import Ways
+from src.calculations.lines import Lines
 from src.events.events import update_freespin_event, reveal_event
 
 
@@ -12,15 +12,23 @@ class GameExecutables(GameCalculations):
     """Game specific executable functions."""
 
     def reset_rabbits(self):
-        """No rabbit asleep, no wild cell kept."""
-        self.asleep = []  # one entry per sleeping rabbit: its cells, the landing cell first
-        self.body = set()  # every cell a sleeping rabbit covers
+        """No rabbit on the board, no wild cell kept."""
+        self.asleep = []  # one entry per rabbit: its cells, the landing cell first
+        self.numbers = []  # the number each rabbit carries, same order
+        self.body = set()  # every cell a rabbit covers
+        self.owner = {}  # cell -> index of the rabbit that covers it
 
-    def fluffle(self) -> int:
-        """2 ** (rabbits asleep - 1) in Flop Time, capped; always 1 in the base game."""
-        if self.gametype != self.config.freegame_type or not self.asleep:
-            return 1
-        return min(2 ** (len(self.asleep) - 1), self.config.fluffle_cap)
+    def draw_number(self, table: dict) -> int:
+        values = list(table)
+        return random.choices(values, weights=[table[v] for v in values])[0]
+
+    def add_rabbit(self, cells: list, number: int):
+        index = len(self.numbers)
+        self.asleep.append(cells)
+        self.numbers.append(number)
+        self.body.update(cells)
+        for cell in cells:
+            self.owner[cell] = index
 
     def set_wild(self, reel: int, row: int):
         self.board[reel][row] = self.create_symbol("W")
@@ -64,19 +72,24 @@ class GameExecutables(GameCalculations):
         ]
 
     def rabbits_fall(self, landing: list, sleep: bool, guaranteed: bool = False):
-        """Every rabbit in `landing` falls in turn. In Flop Time it then sleeps until the end."""
-        covered = set(self.body)
+        """Every rabbit in `landing` falls in turn and draws its number.
+
+        In Flop Time it then sleeps until the end: its arrival doubles the number of every rabbit
+        already asleep (Fluffle) and adds free spins. In the base game it leaves after the spin.
+        """
         for reel, row in landing:
-            if (reel, row) in covered:
+            if (reel, row) in self.body:
                 continue
-            cells = self.flop(reel, row, covered)
-            covered.update(cells)
+            cells = self.flop(reel, row, set(self.body))
             self.flop_count += 1
             self.big_flop_count += len(cells) == 3
+            extra = 0
             if sleep:
-                self.asleep.append(cells)
-                self.body.update(cells)
-            rabbit_flop_event(self, cells, guaranteed)
+                self.numbers = [min(n * 2, self.config.number_cap) for n in self.numbers]
+                extra = self.config.spins_per_rabbit
+                self.tot_fs += extra
+            self.add_rabbit(cells, self.draw_number(self.config.rabbit_numbers[self.gametype][len(cells)]))
+            rabbit_flop_event(self, cells, guaranteed, extra)
         self.get_special_symbols_on_board()
 
     def apply_sleepers(self):
@@ -131,12 +144,12 @@ class GameExecutables(GameCalculations):
         # Place them on a blank board of plain cells; only pillows and rabbits block a fall.
         self.board = [[self.create_symbol("L4") for _ in range(rows)] for rows in self.config.num_rows]
         cells = [(reel, row) for reel in self.config.rabbit_reels for row in range(self.config.num_rows[reel])]
+        table = self.config.start_numbers[min(self.trigger_scatters, max(self.config.start_numbers))]
         for _ in range(n):
             reel, row = random.choice([c for c in cells if c not in self.body])
             self.set_wild(reel, row)
             body = self.flop(reel, row, set(self.body))
-            self.asleep.append(body)
-            self.body.update(body)
+            self.add_rabbit(body, self.draw_number(table or self.config.rabbit_numbers[self.config.freegame_type][len(body)]))
             self.flop_count += 1
             self.big_flop_count += len(body) == 3
         rabbits_enter_event(self)
@@ -146,17 +159,15 @@ class GameExecutables(GameCalculations):
         self.trigger_scatters = self.count_special_symbols(scatter_key)
         super().run_freespin_from_base(scatter_key)
 
-    def evaluate_ways_board(self):
+    def evaluate_lines_board(self):
         """Pay the board, record the wins, send the win events."""
-        self.win_data = self.evaluate_ways_fluffle(self.fluffle())
+        self.win_data = self.evaluate_lines_rabbits()
         if self.win_data["totalWin"] > 0:
-            Ways.record_ways_wins(self)
+            Lines.record_lines_wins(self)
             self.win_manager.update_spinwin(self.win_data["totalWin"])
-            # Counter: the part of the win paid through ways that use a rabbit.
-            for w in self.win_data["wins"]:
-                pay = self.config.paytable[(w["kind"], w["symbol"])]
-                self.wild_win += w["win"] - pay * (w["meta"]["ways"] - w["meta"]["fluffleWays"])
-        Ways.emit_wayswin_events(self)
+            # Counter: the part of the win paid on lines that cross a rabbit.
+            self.wild_win += sum(w["win"] for w in self.win_data["wins"] if w["meta"]["rabbits"])
+        Lines.emit_linewin_events(self)
 
     def reveal(self):
         reveal_event(self)

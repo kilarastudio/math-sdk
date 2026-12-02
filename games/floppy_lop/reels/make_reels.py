@@ -1,8 +1,8 @@
-"""Generate the Floppy Lop reel strips (5x4 ways, Flop Wild) from exact symbol counts.
+"""Generate the Floppy Lop reel strips (5x5, 15 lines, numbered rabbits) from exact symbol counts.
 
 Run from anywhere:  python games/floppy_lop/reels/make_reels.py
 
-A ways game's hit rate depends on how stacked the symbols are, and a plain shuffle leaves that
+A game's hit rate depends on how stacked the symbols are, and a plain shuffle leaves that
 to chance (one reshuffle moves RTP by several percent). So every strip is built from runs in fixed
 numbers: a symbol with repeat chance rho is split into runs of 1 to 4 stops in the proportions
 (1 - rho) * rho ** (k - 1), the runs are ordered so two runs of one symbol never touch, and pillows
@@ -13,7 +13,7 @@ between runs on reels 2-5 only. The seed is fixed: a change here is one known ch
 import os
 import random
 
-ROWS = 4
+ROWS = 5
 REELS = 5
 SYMBOLS = ("H1", "H2", "H3", "H4", "L1", "L2", "L3", "L4")
 
@@ -22,20 +22,19 @@ STRIPS = {
     # rabbit run lengths, seed
     "BR0": {
         "counts": {"H1": 18, "H2": 22, "H3": 25, "H4": 29, "L1": 34, "L2": 37, "L3": 40, "L4": 43},
-        "rho": {"H1": 0.65, "H2": 0.65, "H3": 0.65, "H4": 0.65, "L1": 0.55, "L2": 0.55, "L3": 0.55, "L4": 0.55},
-        "scatters": [5, 4, 5, 4, 4],
-        "rabbits": [0, 2, 3, 2, 3],
+        "rho": {"H1": 0.45, "H2": 0.45, "H3": 0.45, "H4": 0.45, "L1": 0.35, "L2": 0.35, "L3": 0.35, "L4": 0.35},
+        "scatters": [4, 4, 3, 4, 3],
+        "rabbits": [0, 2, 1, 2, 1],
         "rabbit_run": [1],
         "seed": 7,
     },
-    # Flop Time: a strip ten times as long, so new rabbits can be rare; they come in pairs.
-    # More pillows for the retrigger.
+    # Flop Time: a strip ten times as long, so a new rabbit is rare on any one spin.
     "FR0": {
         "counts": {"H1": 180, "H2": 220, "H3": 250, "H4": 290, "L1": 340, "L2": 370, "L3": 400, "L4": 430},
-        "rho": {"H1": 0.65, "H2": 0.65, "H3": 0.65, "H4": 0.65, "L1": 0.55, "L2": 0.55, "L3": 0.55, "L4": 0.55},
-        "scatters": [50, 50, 50, 50, 50],
-        "rabbits": [0, 2, 1, 2, 1],
-        "rabbit_run": [1, 3],
+        "rho": {"H1": 0.45, "H2": 0.45, "H3": 0.45, "H4": 0.45, "L1": 0.35, "L2": 0.35, "L3": 0.35, "L4": 0.35},
+        "scatters": [45, 45, 45, 45, 45],
+        "rabbits": [0, 4, 4, 4, 4],
+        "rabbit_run": [1],
         "seed": 11,
     },
 }

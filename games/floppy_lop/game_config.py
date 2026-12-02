@@ -5,7 +5,7 @@ from src.config.betmode import BetMode
 
 
 class GameConfig(Config):
-    """Floppy Lop: 5x4 ways, Flop Wild. Design and targets: MATH.md."""
+    """Floppy Lop: 5x5, 15 lines, numbered rabbits. Design and targets: MATH.md."""
 
     _instance = None
 
@@ -21,44 +21,75 @@ class GameConfig(Config):
         self.provider_name = "kilara"
         self.provider_numer = 0
         self.working_name = "Floppy Lop"
-        self.wincap = 25000.0
-        self.win_type = "ways"
+        self.wincap = 50000.0
+        self.win_type = "lines"
         self.rtp = 0.967
         self.construct_paths()
 
-        # Game Dimensions: 5 reels x 4 rows, 1,024 ways.
+        # Game Dimensions: 5 reels x 5 rows, 15 fixed lines.
         self.num_reels = 5
-        self.num_rows = [4] * self.num_reels
-        # Pay per way for 3, 4 and 5 of a kind (multiples of 0.1, so every win is one too).
+        self.num_rows = [5] * self.num_reels
+        # Line pays for 3, 4 and 5 of a kind, in total bets (multiples of 0.1; rabbit numbers
+        # are whole, so every win is a multiple of 0.1 too).
         pays = {
-            "H1": (0.2, 0.5, 1.0),
-            "H2": (0.2, 0.4, 0.8),
-            "H3": (0.1, 0.3, 0.6),
-            "H4": (0.1, 0.2, 0.5),
-            "L1": (0.1, 0.2, 0.4),
-            "L2": (0.1, 0.2, 0.3),
-            "L3": (0.1, 0.2, 0.3),
-            "L4": (0.1, 0.2, 0.3),
+            "H1": (1.2, 4.0, 12.0),
+            "H2": (0.8, 2.5, 8.0),
+            "H3": (0.6, 2.0, 5.0),
+            "H4": (0.5, 1.2, 4.0),
+            "L1": (0.3, 0.6, 2.0),
+            "L2": (0.2, 0.6, 1.5),
+            "L3": (0.2, 0.5, 1.2),
+            "L4": (0.2, 0.5, 1.2),
         }
         self.paytable = {(kind, sym): value for sym, values in pays.items() for kind, value in zip((3, 4, 5), values)}
+        lines = [
+            [0, 0, 0, 0, 0], [1, 1, 1, 1, 1], [2, 2, 2, 2, 2], [3, 3, 3, 3, 3], [4, 4, 4, 4, 4],
+            [0, 1, 2, 1, 0], [4, 3, 2, 3, 4], [1, 2, 3, 2, 1], [3, 2, 1, 2, 3], [2, 1, 0, 1, 2],
+            [2, 3, 4, 3, 2], [0, 0, 1, 0, 0], [4, 4, 3, 4, 4], [1, 0, 0, 0, 1], [3, 4, 4, 4, 3],
+        ]  # fmt: skip
+        self.paylines = {i + 1: line for i, line in enumerate(lines)}
 
         self.include_padding = True
         self.special_symbols = {"wild": ["W"], "scatter": ["S"]}
 
-        # Flop Wild. A rabbit lands on reels 2-5 and falls left or right: Flop covers 2 cells,
-        # Big Flop 3. Reel 1, pillows and other rabbits are never covered.
+        # A rabbit lands on reels 2-5 and falls left or right: Flop covers 2 cells, Big Flop 3.
+        # Reel 1, pillows and other rabbits are never covered.
         self.rabbit_reels = (1, 2, 3, 4)
         self.big_flop = 0.2
-        # Flop Time: pillows that triggered -> rabbits asleep from the start.
+        # The number a rabbit lands with (value: weight), by the cells it covers. A rabbit with
+        # no room to fall (1 cell) draws like a Flop. A line win that crosses rabbits is paid
+        # times the sum of their numbers.
+        flop = {2: 72, 3: 16, 5: 7, 10: 3, 25: 1.2, 50: 0.5, 100: 0.3}
+        big = {3: 58, 5: 25, 10: 11, 25: 4, 50: 1.3, 100: 0.7}
+        fs_flop = {2: 92.3, 3: 4, 5: 2, 25: 0.6, 50: 0.4, 100: 0.3, 250: 0.14, 500: 0.09}
+        fs_big = {2: 62, 3: 23.5, 5: 9.5, 25: 1.8, 50: 1.2, 100: 0.95, 250: 0.45, 500: 0.3}
+        self.rabbit_numbers = {
+            self.basegame_type: {1: flop, 2: flop, 3: big},
+            self.freegame_type: {1: fs_flop, 2: fs_flop, 3: fs_big},
+        }
+        # Flop Time: pillows that triggered -> rabbits asleep from the start, and their numbers
+        # (None: drawn like any rabbit that lands in Flop Time).
         self.rabbits_by_scatters = {3: 1, 4: 2, 5: 3}
-        # Fluffle = 2 ** (rabbits asleep - 1), up to this.
-        self.fluffle_cap = 256
+        self.start_numbers = {
+            3: None,
+            4: {5: 54, 10: 33, 25: 10, 50: 1.7, 100: 0.5, 250: 0.45, 500: 0.35},
+            5: {10: 66, 25: 28, 50: 4.6, 100: 0.6, 250: 0.45, 500: 0.35},
+        }
+        # Fluffle: every new rabbit that falls asleep doubles the number of every rabbit already
+        # asleep (up to this) and adds free spins.
+        self.number_cap = 5000
+        self.spins_per_rabbit = 1
         # Never alone: a session that starts with one rabbit and has no second one by this free
         # spin gets one on it.
-        self.never_alone_spin = 5
+        self.never_alone_spin = 3
+        # Spin modes: wins from `from` up to (not including) the max win are weighted down
+        # smoothly, by (from / win) ** alpha, with alpha solved so the base mode's std dev is
+        # `base_std`. Max-win books get `max_scale` of the frequency the reels give them
+        # (game_weights.py).
+        self.tail_shape = {"from": 5000.0, "base_std": 39.0, "max_scale": 0.75}
 
         self.freespin_triggers = {
-            self.basegame_type: {3: 10, 4: 10, 5: 10},
+            self.basegame_type: {3: 7, 4: 7, 5: 7},
             self.freegame_type: {n: 5 for n in range(3, 6)},
         }
         self.anticipation_triggers = {
@@ -76,7 +107,7 @@ class GameConfig(Config):
 
         # Pillows on a base board that is forced to trigger, in the proportions unforced play
         # shows (run.py --natural). There are no cascades, so the reveal is the trigger.
-        natural_scatters = {3: 55658, 4: 2035, 5: 24}  # 20,000,000 unforced base spins
+        natural_scatters = {3: 12281, 4: 462, 5: 8}  # 4,000,000 unforced base spins
 
         def freegame_distribution(criteria: str, quota: float, scatters: dict, min_win=None):
             conditions = {
@@ -138,8 +169,8 @@ class GameConfig(Config):
         self.bet_modes = [
             mode("base", 1.0, spin_distributions(), False),
             mode("pillow_hunt", 3.0, spin_distributions(), False),
-            mode("flop_spin", 2.3, spin_distributions(min_rabbits=1), False),
-            mode("flop_time", 139.0, feature_distributions(3, 2000), True),
-            mode("snuggle", 235.0, feature_distributions(4, 2000), True),
+            mode("flop_spin", 3.7, spin_distributions(min_rabbits=1), False),
+            mode("flop_time", 140.0, feature_distributions(3, 2000), True),
+            mode("snuggle", 300.0, feature_distributions(4, 5000), True),
             mode("fluffle", 1000.0, feature_distributions(5, 10000), True),
         ]

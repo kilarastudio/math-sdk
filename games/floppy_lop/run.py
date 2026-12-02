@@ -160,7 +160,7 @@ def measure_feature(config, sessions: int, threads: int, only=None) -> dict:
         n = len(rows)
         wins = sorted(r["win"] for r in rows)
         out = {"sessions": n, "rabbits": config.rabbits_by_scatters[scatters]}
-        for cap in (25000, 50000):
+        for cap in (int(config.wincap),):
             mean = sum(min(w, cap) for w in wins) / n
             sq = sum(min(w, cap) ** 2 for w in wins) / n
             price = mean / rtp
@@ -172,12 +172,13 @@ def measure_feature(config, sessions: int, threads: int, only=None) -> dict:
                 "pays_back_cost": round(sum(1 for w in wins if w >= price) / n, 4),
                 "below_tenth_of_cost": round(sum(1 for w in wins if w < price / 10) / n, 4),
             }
-        for threshold in (1000, 5000, 10000, 25000, 50000):
+        for threshold in (1000, 5000, 10000, 25000, int(config.wincap)):
             k = sum(1 for w in wins if w >= threshold)
             out[f"p_ge_{threshold}"] = {"count": k, "p": k / n}
         out["zero_win"] = sum(1 for w in wins if w == 0) / n
         out["spins"] = round(sum(r["spins"] for r in rows) / n, 2)
-        out["retriggered"] = round(sum(1 for r in rows if r["spins"] > 10) / n, 4)
+        tops = sorted(r["top"] for r in rows)
+        out["top_number"] = {f">={t}": round(sum(1 for x in tops if x >= t) / n, 4) for t in (5, 10, 25, 100, 500)}
         out["cells"] = round(sum(r["cells"] for r in rows) / n, 2)
         out["big_flop_share"] = round(sum(r["big_flops"] for r in rows) / max(1, sum(r["flops"] for r in rows)), 4)
         out["never_alone"] = round(sum(r["never_alone"] for r in rows) / n, 4)
@@ -187,12 +188,12 @@ def measure_feature(config, sessions: int, threads: int, only=None) -> dict:
             rabbits[r["rabbits"]] = rabbits.get(r["rabbits"], 0) + 1
         out["rabbits_at_end"] = {str(k): round(v / n, 4) for k, v in sorted(rabbits.items())}
         result[str(scatters)] = out
-        c = out["cap_25000"]
+        c = out[f"cap_{int(config.wincap)}"]
         print(
             f"feature {scatters} scatters ({out['rabbits']} rabbits), {n} sessions: mean {c['mean']}x -> price {c['price']}x, "
             f"median {c['median_of_cost']}, pays back {c['pays_back_cost']:.1%}, under a tenth {c['below_tenth_of_cost']:.1%}; "
-            + ", ".join(f">={t}: {out[f'p_ge_{t}']['count']}" for t in (5000, 10000, 25000, 50000))
-            + f"; spins {out['spins']}, retriggered {out['retriggered']:.1%}, cells {out['cells']}, "
+            + ", ".join(f">={t}: {out[f'p_ge_{t}']['count']}" for t in (5000, 10000, 25000, int(config.wincap)))
+            + f"; spins {out['spins']}, top number {out['top_number']}, cells {out['cells']}, "
             f"never alone {out['never_alone']:.1%}, via rabbits {out['wild_share']:.1%}, zero {out['zero_win']:.2%}, "
             f"rabbits at end {out['rabbits_at_end']}"
         )

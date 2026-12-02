@@ -10,6 +10,11 @@ every book keeps the frequency the reels give it. Nothing is placed by hand, the
   also come from a dedicated "freegame_tail" sample; all tail books share the probability the
   reels give the tail (tail books kept / rounds tried), so the extra books add detail to the
   rare range, up to the max win, without changing its weight.
+* Spin modes may weight the tail down (config.tail_shape): wins from a threshold up to, not
+  including, the max win are scaled by (threshold / win) ** alpha, alpha solved so the base
+  mode's std dev lands on its target. Max-win books are scaled by a fixed factor, so the max
+  win stays reachable without standing far above the range under it. The stat line
+  shows -alpha as "tilt".
 * The one free number per spin mode is how often free spins trigger. It is solved so the mode
   returns its RTP at its cost, and should land next to the natural rate in base.
   In pillow_hunt it is what the higher cost buys.
@@ -29,6 +34,18 @@ SCALE = 2**50  # total weight per mode; integer weights must fit in uint64
 RTP_MARGIN = 0.00002
 # Spin modes and the mode whose unforced base game they play.
 SPIN_MODES = {"base": "base", "pillow_hunt": "base", "flop_spin": "flop_spin"}
+# The tail exponent solved on the base mode; the other spin modes use the same one, so Flop Time
+# has one distribution wherever it is triggered.
+TAIL_ALPHA = {}
+
+
+def shape_tail(wins: list, base: list, start: float, cap: float, alpha: float, max_scale: float = 1.0) -> list:
+    """Relative weights with wins in [start, cap) scaled by (start / win) ** alpha and max-win
+    books by max_scale (1 when alpha is 0), summing to 1."""
+    top = max_scale if alpha > 0 else 1.0
+    rel = [b * (start / w) ** alpha if start <= w < cap else b * top if w >= cap else b for b, w in zip(base, wins)]
+    total = sum(rel)
+    return [r / total for r in rel]
 
 
 def read_books(library_path: str, mode: str) -> list:
@@ -120,7 +137,33 @@ def build_mode(config, mode: str, books: list, natural: dict) -> tuple:
     base_sims = by_criteria["basegame"]
     base_avg = sum(w for _, w in base_sims) / len(base_sims)
     base_value = hit_given_no_fs * base_avg  # a spin that does not trigger free spins
-    p_fs = (target - base_value) / (fs_natural_avg - base_value)
+    base_sq = hit_given_no_fs * sum(w * w for _, w in base_sims) / len(base_sims)
+
+    shape = getattr(config, "tail_shape", None)
+    alpha = 0.0
+    if shape:
+        natural_shares = fs_base
+
+        def std_at(a):
+            shares = shape_tail(fs_wins, natural_shares, shape["from"], config.wincap, a, shape.get("max_scale", 1.0))
+            avg = sum(b * w for b, w in zip(shares, fs_wins))
+            p = (target - base_value) / (avg - base_value)
+            second = p * sum(b * w * w for b, w in zip(shares, fs_wins)) + (1 - p) * base_sq
+            return (second / cost**2 - (target / cost) ** 2) ** 0.5
+
+        if mode == "base":
+            lo, hi = 0.0, 6.0
+            if std_at(lo) > shape["base_std"]:
+                for _ in range(60):
+                    mid = (lo + hi) / 2
+                    lo, hi = (mid, hi) if std_at(mid) > shape["base_std"] else (lo, mid)
+                TAIL_ALPHA["value"] = (lo + hi) / 2
+            else:
+                TAIL_ALPHA["value"] = 0.0
+        alpha = TAIL_ALPHA.get("value", 0.0)
+        fs_base = shape_tail(fs_wins, natural_shares, shape["from"], config.wincap, alpha, shape.get("max_scale", 1.0))
+    fs_shaped_avg = sum(b * w for b, w in zip(fs_base, fs_wins))
+    p_fs = (target - base_value) / (fs_shaped_avg - base_value)
     assert 0 < p_fs < 1, f"{mode}: free spins rate {p_fs} is not a probability; check the cost"
     p_base = (1 - p_fs) * hit_given_no_fs
     p_zero = 1 - p_fs - p_base
@@ -133,10 +176,10 @@ def build_mode(config, mode: str, books: list, natural: dict) -> tuple:
         probs[sim] = p_zero / len(zeros)
     summary["freegame"] = {
         "hr": 1 / p_fs,
-        "avg": fs_natural_avg,
+        "avg": fs_shaped_avg,
         "natural_hr": 1 / nat["p_freegame"],
         "natural_avg": fs_natural_avg,
-        "theta": 0.0,
+        "theta": -alpha,
     }
     summary["basegame"] = {
         "hr": 1 / p_base,

@@ -24,12 +24,12 @@ class GameState(GameStateOverride):
         self.imprint_wins()
 
     def play_base_board(self):
-        """Reveal, let every rabbit fall (wild x1, gone after the spin), pay."""
+        """Reveal, let every rabbit fall and draw its number (gone after the spin), pay."""
         self.draw_board(emit_event=False)
         self.land_extra_rabbits()
         self.reveal()
         self.rabbits_fall(self.new_rabbits(), sleep=False)
-        self.evaluate_ways_board()
+        self.evaluate_lines_board()
 
     def run_natural_spin(self) -> tuple:
         """One unconditioned base spin (run.py --natural). Returns (base win, pillows, rabbits)."""
@@ -38,7 +38,7 @@ class GameState(GameStateOverride):
         self.land_extra_rabbits()
         landing = self.new_rabbits()
         self.rabbits_fall(landing, sleep=False)
-        self.win_data = self.evaluate_ways_fluffle(1)
+        self.win_data = self.evaluate_lines_rabbits()
         return self.win_data["totalWin"], self.count_special_symbols("scatter"), len(landing)
 
     def run_natural_feature(self, scatters: int) -> dict:
@@ -50,6 +50,7 @@ class GameState(GameStateOverride):
         return {
             "win": self.win_manager.running_bet_win,
             "rabbits": len(self.asleep),
+            "top": max(self.numbers),
             "cells": len(self.body),
             "spins": self.fs,
             "flops": self.flop_count,
@@ -71,7 +72,7 @@ class GameState(GameStateOverride):
             extra = self.never_alone()
             if extra:
                 self.rabbits_fall(extra, sleep=True, guaranteed=True)
-            self.evaluate_ways_board()
+            self.evaluate_lines_board()
 
             self.win_manager.update_gametype_wins(self.gametype)
             if self.check_fs_condition():

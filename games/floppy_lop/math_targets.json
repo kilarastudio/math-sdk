@@ -1,5 +1,5 @@
 {
- "_note": "Design targets for Floppy Lop, Flop Wild (MATH.md). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-11-28 from the fast design model (design_model.py), before any SDK code; replaces the Hop & Flop targets (commit 5c63c18). Prices of bonus and fluffle are design guesses until the SDK sample gives their natural value.",
+ "_note": "Design targets for Floppy Lop, numbered rabbits on 5x5 with 15 lines (MATH.md). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-12-02 from the fast design model (design_model_lines.py) and the user's agreed direction; the earlier ways targets are in git history.",
  "base": {
   "rtp": [
    0.9665,
@@ -10,45 +10,44 @@
    1
   ],
   "std": [
-   22,
-   40
+   36,
+   41
   ],
-  "_std": "Accepted by the user 2026-11-30 at 24.9: a heavier Flop Time tail raised the std but cut the bonus buy's pay-back to 12-15%. Mass-player profile: Charon 27.5, Lazy Vampire 36.5",
+  "_std": "user, 2026-12-02: keep 50,000x and reach the std dev target through the weights; the tail from 5,000x to below the max win is weighted down smoothly (game_weights.py). New releases: median 34, top 20 by players 37.7",
   "hit": [
-   0.29,
-   0.35
+   0.2,
+   0.27
   ],
   "feature_every": [
-   320,
-   380
+   280,
+   340
   ],
-  "_feature_every": "the model reels give 1 in 302 unforced; reels are to be built so the solved rate sits within about 5% of the natural one",
   "feature_avg_win": [
-   130,
-   150
+   115,
+   135
   ],
-  "_feature_avg_win": "natural mix of one, two and three rabbits: about 140x in the model",
+  "_feature_avg_win": "natural mix of Bonus, Super and Epic is 144x; with the tail weighted down the average a spin mode shows is about 125x",
   "base_rtp": [
-   0.55,
-   0.61
+   0.53,
+   0.59
   ],
   "feature_rtp_share": [
-   0.37,
-   0.43
+   0.39,
+   0.45
   ],
   "max_win": [
-   25000,
-   25000
+   50000,
+   50000
   ],
   "max_win_every": [
    2000000,
-   9000000
+   10000000
   ],
   "win_below_cost_of_hits": [
    null,
-   0.6
+   0.7
   ],
-  "_win_below_cost_of_hits": "ways boards give many small wins; no Engine limit, reported"
+  "_win_below_cost_of_hits": "line game with small low pays; no Engine limit, reported"
  },
  "pillow_hunt": {
   "rtp": [
@@ -59,18 +58,13 @@
    3,
    3
   ],
-  "std": [
-   null,
-   60
-  ],
   "feature_every": [
-   52,
-   68
+   45,
+   65
   ],
-  "_feature_every": "3 x RTP = base part + k x feature part gives k of about 5.9, Flop Time about 1 in 60",
   "max_win": [
-   25000,
-   25000
+   50000,
+   50000
   ]
  },
  "flop_spin": {
@@ -79,22 +73,21 @@
    0.967
   ],
   "cost": [
-   2.3,
-   2.3
+   3.7,
+   3.7
   ],
   "hit": [
-   0.6,
-   0.72
+   0.55,
+   0.65
   ],
   "feature_every": [
-   320,
-   380
+   280,
+   360
   ],
   "max_win": [
-   25000,
-   25000
-  ],
-  "_note": "added 2026-11-30: at least one rabbit on every base spin; natural value 1.820 + Flop Time 0.396 = 2.216 -> 2.29x"
+   50000,
+   50000
+  ]
  },
  "flop_time": {
   "rtp": [
@@ -102,26 +95,26 @@
    0.967
   ],
   "cost": [
-   130,
-   150
+   135,
+   145
   ],
-  "_cost": "price follows value: model average 133.7x / 0.967 = 138x",
   "pays_back_cost": [
-   0.18,
+   0.15,
    null
   ],
   "median_of_cost": [
-   0.5,
+   0.25,
    null
   ],
   "below_tenth_of_cost": [
    null,
-   0.08
+   0.25
   ],
   "max_win": [
-   25000,
-   25000
-  ]
+   50000,
+   50000
+  ],
+  "_note": "the user accepted on 2026-12-02 that about 22% of bought Bonus sessions return under a tenth of the price, for a std dev of 33-40"
  },
  "snuggle": {
   "rtp": [
@@ -129,26 +122,26 @@
    0.967
   ],
   "cost": [
-   225,
-   245
+   300,
+   300
   ],
   "pays_back_cost": [
-   0.15,
+   0.2,
    null
   ],
   "median_of_cost": [
-   0.5,
+   0.3,
    null
   ],
   "below_tenth_of_cost": [
    null,
-   0.05
+   0.22
   ],
   "max_win": [
-   25000,
-   25000
+   50000,
+   50000
   ],
-  "_note": "added 2026-11-30: 4 pillows, two rabbits, x2 from the start; natural 227.2x / 0.967 = 235x"
+  "_note": "start numbers carry a rare x100-x500 tail so the max win is reachable; that costs some of the typical session"
  },
  "fluffle": {
   "rtp": [
@@ -156,25 +149,24 @@
    0.967
   ],
   "cost": [
-   950,
+   1000,
    1000
   ],
-  "_cost": "model average 941x / 0.967 = 973x; proposed 1,000x by strengthening the feature, not the weights. 1,000x caps the base bet at $500",
   "pays_back_cost": [
-   0.24,
+   0.26,
    null
   ],
   "median_of_cost": [
-   0.65,
+   0.48,
    null
   ],
   "below_tenth_of_cost": [
    null,
-   0.03
+   0.12
   ],
   "max_win": [
-   25000,
-   25000
+   50000,
+   50000
   ]
  }
 }

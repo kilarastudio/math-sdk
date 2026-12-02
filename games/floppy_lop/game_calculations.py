@@ -1,4 +1,4 @@
-"""Ways pays where ways through a sleeping rabbit are paid times the Fluffle."""
+"""Line pays where a win that crosses rabbits is paid times the sum of their numbers."""
 
 from src.executables.executables import Executables
 
@@ -6,50 +6,50 @@ from src.executables.executables import Executables
 class GameCalculations(Executables):
     """Game specific calculations for Floppy Lop."""
 
-    def evaluate_ways_fluffle(self, fluffle: int) -> dict:
-        """Pay every symbol on reel 1 that runs 3+ reels left to right, wilds substituting.
+    def evaluate_lines_rabbits(self) -> dict:
+        """Pay every line that runs 3+ reels left to right from reel 1, rabbits substituting.
 
-        Per symbol: pay x (ways without a wild + fluffle x ways through at least one wild).
-        A wild never stands on reel 1, so every way starts on a paying symbol.
+        A rabbit never stands on reel 1, so every line starts on a paying symbol (or a pillow,
+        which pays nothing). The line's multiplier is the sum of the numbers of the rabbits it
+        crosses, each rabbit once however many of its cells the line uses; 1 without a rabbit.
         """
         board = self.board
         return_data = {"totalWin": 0, "wins": []}
         total = 0.0
-        seen = []
-        for cell in board[0]:
-            sym = cell.name
-            if sym in seen or sym in ("W", "S"):
+        for line_index, line in self.config.paylines.items():
+            sym = board[0][line[0]].name
+            if sym in ("W", "S"):
                 continue
-            seen.append(sym)
-            kind, ways_all, ways_plain = 0, 1, 1
-            positions = []
-            for reel, column in enumerate(board):
-                same = [row for row, s in enumerate(column) if s.name == sym]
-                wild = [row for row, s in enumerate(column) if s.name == "W"]
-                if not same and not wild:
+            kind = 1
+            crossed = []
+            for reel in range(1, len(line)):
+                name = board[reel][line[reel]].name
+                if name == sym:
+                    kind += 1
+                elif name == "W":
+                    kind += 1
+                    rabbit = self.owner[(reel, line[reel])]
+                    if rabbit not in crossed:
+                        crossed.append(rabbit)
+                else:
                     break
-                kind += 1
-                ways_all *= len(same) + len(wild)
-                ways_plain *= len(same)
-                positions += [{"reel": reel, "row": row} for row in sorted(same + wild)]
             if (kind, sym) not in self.config.paytable:
                 continue
             pay = self.config.paytable[(kind, sym)]
-            ways_wild = ways_all - ways_plain
-            base_win = round(pay * ways_all, 2)
-            win = round(pay * (ways_plain + fluffle * ways_wild), 2)
+            mult = sum(self.numbers[r] for r in crossed) if crossed else 1
+            win = round(pay * mult, 2)
             total += win
             return_data["wins"].append(
                 {
                     "symbol": sym,
                     "kind": kind,
                     "win": win,
-                    "positions": positions,
+                    "positions": [{"reel": reel, "row": line[reel]} for reel in range(kind)],
                     "meta": {
-                        "ways": ways_all,
-                        "fluffleWays": ways_wild,
-                        "globalMult": fluffle if ways_wild else 1,
-                        "winWithoutMult": base_win,
+                        "lineIndex": line_index,
+                        "multiplier": mult,
+                        "rabbits": list(crossed),
+                        "winWithoutMult": pay,
                     },
                 }
             )

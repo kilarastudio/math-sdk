@@ -7,7 +7,17 @@ pillow_hunt, flop_spin), 200.000 per mode beli, ditambah 4.000.000 spin base tan
 **Siap upload 2026-12-05:** publish files dicek ulang (books cocok dengan lookup table, semua
 menang kelipatan 0,1×, tak ada bobot nol), 7/7 uji kritis lulus, 0/6 kelas risiko gagal, bet
 maks $500, semua target `math_targets.json` tercapai; batas Engine dibaca ulang live hari itu,
-tidak berubah. Belum di-upload ke Studio. Lembar desain
+tidak berubah. Di-upload ke Studio 2026-12-05 sebagai Math Version 1 (Ready, template 500max_1cent, 6/6 risiko lulus).
+**Bobot v2, 2026-12-05:** buku max win di mode putar tidak lagi dikali 0,75 (`max_scale` 1,0), supaya
+peluang 50.000× punya margin terhadap pedoman 1 dari 10 juta; buku tidak berubah, hanya lookup
+table ketiga mode putar.
+**Buku v2, 2026-12-05:** tiga mode putar disimulasi ulang dengan sampel ekor mulai 500× (kuota 12%,
+sebelumnya mulai 2.000× dengan kuota 3%): di base 27.021 buku di 500–2.000× (sebelumnya 722), 9.940 buku
+di 2.000×+ dan 46 buku max win. 900.000 buku baru lolos `verify_books.py`; semua target tercapai,
+7/7 tes kritis, 6/6 kelas risiko. Mode beli tidak disentuh.
+**Siap upload sebagai Math Version 2, 2026-12-05:** keenam mode dicek ulang (buku cocok dengan lookup
+table, semua menang kelipatan 0,1×, tak ada bobot nol). Yang berbeda dari Version 1: buku dan lookup
+table `base`, `pillow_hunt`, `flop_spin`; file tiga mode beli dan `index.json` identik. Belum di-upload. Lembar desain
 sebelumnya (Flop Wild, ways 5×4) disimpan di `MATH-flop-wild-ways-2026-11-30.md`. Kolom "Model"
 di tabel target berasal dari model cepat `design_model_lines.py`; angka SDK ada di bagian
 "Terukur di SDK".
@@ -102,21 +112,21 @@ Penghitung model:
 
 | Mode | Harga | RTP | Std dev | Hit | Flop Time | 50.000× | Balik modal | Median | Di bawah 10% harga |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| base | 1× | 96,698% | 39,0 | 26,1% | 1 dari 295 (alami 1 dari 314) | 1 dari 9,26 juta | — | — | — |
-| pillow_hunt | 3× | 96,698% | 30,4 | 27,2% | 1 dari 53,2 | 1 dari 1,67 juta | — | — | — |
-| flop_spin | 3,7× | 96,698% | 10,6 | 59,4% | 1 dari 352 | 1 dari 9,43 juta | — | — | — |
+| base | 1× | 96,698% | 39,0 | 26,1% | 1 dari 297 (alami 1 dari 314) | 1 dari 7,05 juta | — | — | — |
+| pillow_hunt | 3× | 96,698% | 30,4 | 27,2% | 1 dari 53,4 | 1 dari 1,27 juta | — | — | — |
+| flop_spin | 3,7× | 96,698% | 10,5 | 59,4% | 1 dari 350 | 1 dari 7,16 juta | — | — | — |
 | flop_time (Bonus) | 140× | 96,698% | 6,1 | 100% | — | 1 dari 36,3 ribu | 15,5% | 0,27× | 22,5% |
 | snuggle (Super) | 300× | 96,698% | 3,4 | 100% | — | 1 dari 19,9 ribu | 21,2% | 0,33× | 18,9% |
 | fluffle (Epic) | 1.000× | 96,698% | 1,9 | 100% | — | 1 dari 6,1 ribu | 27,2% | 0,51× | 10,4% |
 
 - **Ekor mode putar dibentuk lewat bobot** (keputusan pengguna 2026-12-02: 50.000× tetap, std dev
   ke target). Di base, pillow_hunt dan flop_spin, menang dari 5.000× sampai di bawah max win
-  dikali (5.000 ÷ menang)^0,691; buku max win dikali 0,75. Eksponen diselesaikan supaya std dev
+  dikali (5.000 ÷ menang)^0,801; buku max win tidak diskala (v1: eksponen 0,691, buku max win dikali 0,75). Eksponen diselesaikan supaya std dev
   base 39,0 (`config.tail_shape`, `game_weights.py`). Tanpa pembentukan ini std dev base 50,0.
-  Akibatnya rata-rata Flop Time yang terpicu di mode putar 125,6× (alami 144,0×) dan Flop Time
-  sedikit lebih sering dari alaminya (1 dari 295 lawan 1 dari 314).
-- Puncak distribusi base: rentang 25.000×–50.000× (tanpa max win) 1 dari 4,63 juta, max win 1 dari
-  9,26 juta. Audit tidak menandai apa pun; semua pita menang terisi.
+  Akibatnya rata-rata Flop Time yang terpicu di mode putar 126,5× (alami 146,1×) dan Flop Time
+  sedikit lebih sering dari alaminya (1 dari 297 lawan 1 dari 314).
+- Puncak distribusi base: rentang 25.000×–50.000× (tanpa max win) 1 dari 5,28 juta, max win 1 dari
+  7,05 juta. Audit tidak menandai apa pun; semua pita menang terisi.
 - Mode beli tetap alami dengan kemiringan kecil: Bonus 139,0× ÷ 0,967 (θ = −0,008), Super 302,0×
   (θ = −0,017), Epic 999,3× (θ = −0,022). Jadi sesi Bonus yang dibeli sedikit lebih berekor
   daripada Bonus yang terpicu di mode putar.
@@ -168,7 +178,10 @@ Enam mode, id sama dengan desain lama supaya frontend tidak ganti nama.
   harus terjangkau dari semua mode dengan peluang naik per anak tangga beli.
 - Pengguna, 2026-12-02: Epic tetap 1.000×; tidak menambah twist sebelum game dimainkan
   (kandidat kalau perlu: kelinci yang digandakan meregang jadi 3 sel).
+- Pengguna, 2026-12-05: busur Bonus dibiarkan sampai game dimainkan di ponsel. Model cepat hari itu:
+  kelinci alami 2× lebih sering hanya menurunkan sesi dua-kelinci dari 90% ke 81% dan menaikkan nilai
+  Super/Epic sekitar 25%; kelinci ketiga yang dijamin (spin 6) membuat setiap sesi ×2 → ×4 → ×8 tapi
+  menaikkan nilai Bonus dari 130× ke 260–320×, di atas Super, jadi itu desain ulang tangga harga.
 - Pilihan lead yang belum disetujui: +1 free spin per kelinci baru; Flop Time 7 spin; harga Bonus
-  140×; buku max win dikali 0,75.
-- Belum dikerjakan: frontend (papan 5×5, 15 line, angka di kelinci, event `rabbitFlop` dan
-  `rabbitsEnter` baru), halaman aturan dan paytable.
+  140×.
+- Frontend (papan 5×5, 15 line, angka di kelinci, aturan dan paytable) sudah mengikuti math ini.

@@ -86,7 +86,7 @@ class GameConfig(Config):
         # smoothly, by (from / win) ** alpha, with alpha solved so the base mode's std dev is
         # `base_std`. Max-win books get `max_scale` of the frequency the reels give them
         # (game_weights.py).
-        self.tail_shape = {"from": 5000.0, "base_std": 39.0, "max_scale": 0.75}
+        self.tail_shape = {"from": 5000.0, "base_std": 39.0, "max_scale": 1.0}
 
         self.freespin_triggers = {
             self.basegame_type: {3: 7, 4: 7, 5: 7},
@@ -136,9 +136,10 @@ class GameConfig(Config):
             }
             distributions = [
                 freegame_distribution("freegame", 0.1, natural_scatters),
-                # A large tail sample: the max-win odds of a spin mode rest on these books.
-                freegame_distribution("freegame_tail", 0.03, natural_scatters, min_win=2000),
-                Distribution(criteria="0", quota=0.38, win_criteria=0.0, conditions=dict(base_only)),
+                # A large tail sample from 500x up: the 500x-2,000x range and the max-win odds of a
+                # spin mode rest on these books (about a quarter of them are 2,000x or more).
+                freegame_distribution("freegame_tail", 0.12, natural_scatters, min_win=500),
+                Distribution(criteria="0", quota=0.29, win_criteria=0.0, conditions=dict(base_only)),
                 Distribution(criteria="basegame", quota=0.49, conditions=dict(base_only)),
             ]
             for d in distributions[:2]:

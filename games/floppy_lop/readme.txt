@@ -63,12 +63,11 @@ the base bet.
 * Fluffle: every new rabbit that falls asleep doubles the number of every rabbit already asleep
   (up to ×5,000) and adds 1 free spin.
 * Never alone: if Flop Time started with one rabbit and no second rabbit has come by free
-  spin 3, one rabbit lands on free spin 3, on a cell without a pillow or a rabbit, and falls
+  spin 3, one rabbit lands on free spin 3, on a cell of reels 2-5 without a pillow or a rabbit, and falls
   asleep like the others.
 * 3 or more pillows on a free spin award 5 more spins. Pillows under a sleeping rabbit do not
   count.
-* A round with Flop Time always pays something: the books hold no Flop Time round that returns
-  nothing.
+* Simulation note, not a game rule: every Flop Time round kept in the books pays more than 0.
 
 #### Modes
 
@@ -85,6 +84,6 @@ Mode names are the same in the math, the game and the replay (Stake social rules
 
 A bought round shows exactly the pillows its mode names.
 
-Flop Spin: when fewer than one rabbit stands on reels 2–5 of the revealed base board, one lands
+Flop Spin: when no rabbit stands on reels 2–5 of the revealed base board, one lands
 on a cell of reels 2–5 without a pillow or a rabbit before the board is revealed. Everything
 else, Flop Time included, plays as in the base game.

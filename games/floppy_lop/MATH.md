@@ -3,7 +3,11 @@
 Status: **dibangun dan diukur di SDK, 2026-12-02.** 300.000 buku per mode putar (base,
 pillow_hunt, flop_spin), 200.000 per mode beli, ditambah 4.000.000 spin base tanpa paksaan
 (`run.py --natural`). Bobot alami (`game_weights.py`). Semua 1.500.000 buku lolos
-`verify_books.py`. Belum di-commit, belum di-upload, frontend belum disesuaikan. Lembar desain
+`verify_books.py`. Di-commit 2026-12-02 (math-sdk e9d4171); frontend sudah mengikuti.
+**Siap upload 2026-12-05:** publish files dicek ulang (books cocok dengan lookup table, semua
+menang kelipatan 0,1×, tak ada bobot nol), 7/7 uji kritis lulus, 0/6 kelas risiko gagal, bet
+maks $500, semua target `math_targets.json` tercapai; batas Engine dibaca ulang live hari itu,
+tidak berubah. Belum di-upload ke Studio. Lembar desain
 sebelumnya (Flop Wild, ways 5×4) disimpan di `MATH-flop-wild-ways-2026-11-30.md`. Kolom "Model"
 di tabel target berasal dari model cepat `design_model_lines.py`; angka SDK ada di bagian
 "Terukur di SDK".

@@ -76,7 +76,7 @@ Mode names are the same in the math, the game and the replay (Stake social rules
 | mode        | cost   | what it is                                                     |
 |-------------|--------|----------------------------------------------------------------|
 | base        | 1×     | normal play                                                    |
-| pillow_hunt | 3×     | Flop Time triggers about 6 times as often                      |
+| pillow_hunt | 3×     | Flop Time triggers about 5.5 times as often                    |
 | flop_spin   | 3.7×   | at least one rabbit lands on every base spin                   |
 | flop_time   | 140×   | Flop Time straight away with 3 pillows: one rabbit (Bonus)     |
 | snuggle     | 300×   | Flop Time straight away with 4 pillows: two rabbits (Super)    |

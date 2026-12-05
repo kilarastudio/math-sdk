@@ -162,7 +162,7 @@ ekor yang gemuk.
 | Mode (id) | Harga | Yang berubah bagi pemain |
 | --- | --- | --- |
 | base | 1× | Permainan normal |
-| pillow_hunt | 3× | Flop Time sekitar 6× lebih sering |
+| pillow_hunt | 3× | Flop Time sekitar 5,5× lebih sering (1 dari 53,4 lawan 1 dari 296,7 di base) |
 | flop_spin | 3,7× | Satu spin dengan kelinci pasti |
 | flop_time (Bonus) | 140× | Flop Time, 1 kelinci dan tidak akan sendirian |
 | snuggle (Super) | 300× | Flop Time, 2 kelinci dengan angka awal ×5–×500 |

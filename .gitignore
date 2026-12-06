@@ -30,3 +30,6 @@ __pycache__
 !uv.lock
 
 **/site/*
+
+# Simulation run logs
+*.log

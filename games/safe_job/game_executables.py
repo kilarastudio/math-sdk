@@ -3,7 +3,7 @@
 import random
 
 from game_calculations import GameCalculations
-from game_events import crew_start_event, crew_move_event, crew_expand_event, crew_hack_event, crew_board_event, crew_upgrade_event
+from game_events import crew_start_event, crew_move_event, crew_expand_event, crew_hack_event, crew_board_event, crew_upgrade_event, crew_getaway_event
 from src.events.events import reveal_event, update_freespin_event, fs_trigger_event, win_info_event, set_win_event, set_total_event
 
 
@@ -40,6 +40,25 @@ class GameExecutables(GameCalculations):
                 moves.append(((reel, row), (target, row), mult))
         if moves:
             crew_move_event(self, moves)
+        left = sum(1 for _, end, _ in moves if end is None)
+        if left:
+            self.getaway(left)
+
+    def getaway(self, drivers: int):
+        """Every Driver that drove off lifts every Safecracker `getaway_steps` steps up the ladder."""
+        self.getaways += drivers
+        top = self.config.safecracker_ladder[-1]
+        upgrades = []
+        for cell, (name, mult) in list(self.sticky.items()):
+            if name != "WC" or mult >= top:
+                continue
+            for _ in range(drivers * self.config.getaway_steps):
+                if mult < top:
+                    mult = self.next_step(mult)
+            self.sticky[cell] = (name, mult)
+            upgrades.append((cell[0], cell[1], mult))
+        if upgrades:
+            crew_getaway_event(self, drivers, upgrades)
 
     def crew_land(self):
         """Give newly landed crew their multipliers; in The Job, Drivers and Safecrackers stay."""
@@ -50,6 +69,9 @@ class GameExecutables(GameCalculations):
                     mults = self.config.job_crew_mult if in_job else self.config.crew_mult
                     if sym.name in mults:
                         sym.multiplier = mults[sym.name]
+                    if sym.name == "WC" and not in_job:
+                        dist = self.config.base_safecracker_mults
+                        sym.multiplier = random.choices(list(dist), weights=list(dist.values()))[0]
                     if in_job and sym.name in ("WD", "WC"):
                         self.sticky[(reel, row)] = (sym.name, sym.multiplier)
                         self.crew_landed[sym.name] += 1
@@ -134,13 +156,13 @@ class GameExecutables(GameCalculations):
         return next(m for m in self.config.safecracker_ladder if m > mult)
 
     def start_crew(self):
-        """The Job starts with a Safecracker in place; the bigger buys add more crew."""
+        """The Job starts with a Safecracker in place; the 4 and 5 scatter tiers add more crew."""
         placed = []
-        for name, mult in self.config.job_start_crew + self.config.buy_start_crew.get(self.betmode, []):
+        for name, mult in self.config.job_start_crew + self.config.tier_start_crew[self.job_tier]:
             free = [
                 (reel, row)
                 for reel in self.config.start_reels
-                for row in range(self.config.num_rows[reel])
+                for row in (self.config.start_rows or range(self.config.num_rows[reel]))
                 if (reel, row) not in self.sticky
             ]
             cell = random.choice(free)

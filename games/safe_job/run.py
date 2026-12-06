@@ -1,13 +1,15 @@
-"""Main file for generating results for The Vault Job.
+"""Main file for generating results for Safe Job.
 
 Usage (from the math-sdk root):
-    uv run python games/vault_job/run.py                    # full pipeline, every mode
-    uv run python games/vault_job/run.py --sims 2000 --raw  # books only, small sample
-    uv run python games/vault_job/run.py --natural 2000000  # only measure the unforced base game
-    uv run python games/vault_job/run.py --feature 100000   # only measure unforced The Job sessions per mode
-    uv run python games/vault_job/run.py --skip-sims        # reweight existing books and re-check
+    uv run python games/safe_job/run.py                    # full pipeline, every mode
+    uv run python games/safe_job/run.py --sims 2000 --raw  # books only, small sample
+    uv run python games/safe_job/run.py --natural 2000000  # only measure the unforced base game
+    uv run python games/safe_job/run.py --feature 100000   # only measure unforced The Job sessions per mode
+    uv run python games/safe_job/run.py --skip-sims        # optimise the existing books again and re-check
 
-Weights come from game_weights.py (natural frequencies), not the Rust optimizer.
+Weights: --weights optimizer (default) runs the SDK's Rust optimizer on the win bands and targets
+of game_optimization.py; --weights fences gives wincap, bigwin, The Job and the base game the
+same targets and keeps the reels' own frequencies below them (game_weights.py), for comparison.
 The design, its targets and the last measurements are in MATH.md.
 """
 
@@ -22,7 +24,9 @@ from multiprocessing import Pool
 
 from gamestate import GameState
 from game_config import GameConfig
-from game_weights import write_natural_lookups, describe_as_conditions
+from game_optimization import OptimizationSetup, TARGETS
+from game_weights import write_fence_lookups, describe_as_conditions
+from optimization_program.run_script import OptimizationExecution
 from utils.game_analytics.run_analysis import create_stat_sheet
 from utils.rgs_verification import execute_all_tests
 from src.state.run_sims import create_books
@@ -30,7 +34,7 @@ from src.write_data.write_configs import generate_configs
 
 MODES = ["base", "ante", "bonus", "inside", "heist"]
 BUY_MODES = ["bonus", "inside", "heist"]
-DEFAULT_SIMS = {"base": 300_000, "ante": 300_000, "bonus": 100_000, "inside": 100_000, "heist": 100_000}
+DEFAULT_SIMS = {"base": 360_000, "ante": 360_000, "bonus": 120_000, "inside": 120_000, "heist": 120_000}
 SAME_BOOKS = {"ante": "base"}
 
 
@@ -133,11 +137,12 @@ def summarise(rows, rtp, cap):
         "pays_back_cost": round(sum(1 for w in wins if w >= price) / n, 4),
         "below_tenth_of_cost": round(sum(1 for w in wins if w < price / 10) / n, 4),
         "p_cap": sum(1 for r in rows if r["win"] >= cap) / n,
-        "ge": {t: sum(1 for w in wins if w >= t) for t in (1000, 5000, 10000, 15000, 20000, 25000)},
+        "ge": {t: sum(1 for w in wins if w >= t) for t in (1000, 5000, 10000, 20000, 30000, 40000)},
         "spins": round(sum(r["spins"] for r in rows) / n, 2),
         "wc": round(sum(r["wc"] for r in rows) / n, 2),
         "wd": round(sum(r["wd"] for r in rows) / n, 2),
         "upgrades": round(sum(r["upgrades"] for r in rows) / n, 2),
+        "getaways": round(sum(r["getaways"] for r in rows) / n, 2),
         "top": {str(k): round(sum(1 for r in rows if r["top"] == k) / n, 4) for k in sorted({r["top"] for r in rows})},
     }
 
@@ -148,14 +153,15 @@ def measure_feature(config, sessions: int, threads: int, modes: list, scatters: 
     result = {}
     for mode in modes:
         with Pool(threads) as pool:
-            parts = pool.map(feature_chunk, [(mode, scatters, per, 104729 * (i + 1) + len(mode)) for i in range(threads)])
+            tier = config.mode_tier[mode]
+            parts = pool.map(feature_chunk, [(mode, tier, per, 104729 * (i + 1) + len(mode)) for i in range(threads)])
         rows = [r for p in parts for r in p]
         s = summarise(rows, config.rtp, config.wincap)
         result[mode] = s
         print(
-            f"feature {mode} ({scatters} sc), {s['sessions']} sessions: mean {s['mean']}x -> price {s['price']}x, median {s['median_of_cost']}, "
+            f"feature {mode} ({tier} sc), {s['sessions']} sessions: mean {s['mean']}x -> price {s['price']}x, median {s['median_of_cost']}, "
             f"pays back {s['pays_back_cost']:.1%}, under a tenth {s['below_tenth_of_cost']:.1%}, cap 1 in {1 / max(s['p_cap'], 1e-12):,.0f}; "
-            f">= {s['ge']}; spins {s['spins']}, WC {s['wc']}, WD {s['wd']}, upgrades {s['upgrades']}, top WC {s['top']}"
+            f">= {s['ge']}; spins {s['spins']}, WC {s['wc']}, WD {s['wd']}, upgrades {s['upgrades']}, getaways {s['getaways']}, top WC {s['top']}"
         )
     with open(os.path.join(config.library_path, f"feature_{scatters}.json"), "w", encoding="UTF-8") as f:
         json.dump(result, f, indent=1)
@@ -172,6 +178,8 @@ if __name__ == "__main__":
     parser.add_argument("--feature", type=int, default=None)
     parser.add_argument("--scatters", type=int, default=3)
     parser.add_argument("--threads", type=int, default=12)
+    parser.add_argument("--rust-threads", type=int, default=12)
+    parser.add_argument("--weights", choices=["optimizer", "fences"], default="optimizer")
     args = parser.parse_args()
 
     config = GameConfig()
@@ -199,15 +207,23 @@ if __name__ == "__main__":
     generate_configs(gamestate)
 
     if not args.raw:
-        report = write_natural_lookups(config, MODES)
-        for mode, categories in report.items():
-            print(f"\n{mode}:")
-            for criteria, s in categories.items():
-                print(
-                    f"  {criteria:9s} 1 in {s['hr']:,.2f}  avg {s['avg']:.2f}x"
-                    f"  (natural: 1 in {s['natural_hr']:,.2f}, avg {s['natural_avg']:.2f}x, tilt {s['theta']:+.4f})"
-                )
-        config.opt_params = describe_as_conditions(config, report)
+        if args.weights == "optimizer":
+            # The Rust optimizer: one fence per win band, each with its odds and RTP share.
+            setup = OptimizationSetup(config)
+            generate_configs(gamestate)
+            OptimizationExecution().run_all_modes(config, [m for m in MODES if m in args.modes], args.rust_threads)
+            subprocess.run(["git", "checkout", "--", "optimization_program/src/setup.toml"], check=False)  # the run rewrites it
+            for mode, plan in setup.plans.items():
+                print(f"{mode}: {len(plan)} fences: " + ", ".join(f["name"] for f in plan))
+        else:
+            # The same targets, the reels' own frequencies below them, no optimizer.
+            report = write_fence_lookups(config, MODES, TARGETS)
+            for mode, fences in report.items():
+                print(f"\n{mode}:")
+                for name, f in fences.items():
+                    extra = "".join(f"  {k} {v:+.4f}" if k == "theta" else f"  {k} {v:,.2f}" for k, v in f.items() if k not in ("hr", "avg", "books"))
+                    print(f"  {name:9s} 1 in {f['hr']:,.2f}  avg {f['avg']:,.2f}x  ({f['books']} books){extra}")
+            config.opt_params = describe_as_conditions(config, report)
         generate_configs(gamestate)
         create_stat_sheet(gamestate, custom_keys=[{"symbol": "scatter"}])
         execute_all_tests(config)

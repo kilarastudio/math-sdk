@@ -1,4 +1,4 @@
-# The Vault Job — 5×4 Lines with Crew Wilds
+# Safe Job — 5×5, 15 Lines, Crew Wilds
 
 Kilara's third game (working title). The rules below are what the simulation implements; the
 game's rules page and paytable are written from this file. The design, its targets and the last
@@ -6,11 +6,11 @@ measurements are in MATH.md.
 
 #### Summary
 
-* 5 reels × 4 rows, 20 fixed lines. A line pays for 3, 4 or 5 like symbols from the leftmost
+* 5 reels × 5 rows, 15 fixed lines. A line pays for 3, 4 or 5 like symbols from the leftmost
   reel. Only the highest win per line is paid; wins on different lines are added.
 * 8 paying symbols (H1–H4, L1–L4), four crew wilds (WD Driver, WC Safecracker, WM Muscle,
   WH Hacker) and a scatter (S). Crew land on reels 2–5 only; scatters on any reel.
-* Max win 20,000× the base bet in every mode. Reaching it ends the round.
+* Max win 50,000× the base bet in every mode. Reaching it ends the round.
 * High volatility. RTP 96.70% in every mode.
 
 #### Paytable (multiples of the base bet, per line)
@@ -31,10 +31,9 @@ it pays whichever is higher: the paying symbol's line or the crew-only line.
 
 #### Lines (row per reel, 0 = top)
 
- 1 00000   2 11111   3 22222   4 33333   5 01210
- 6 12321   7 32123   8 21012   9 00100  10 11211
-11 22322  12 33233  13 22122  14 11011  15 01110
-16 12221  17 23332  18 32223  19 21112  20 10001
+ 1 22222   2 11111   3 33333   4 00000   5 44444
+ 6 01210   7 43234   8 12321   9 32123  10 21012
+11 23432  12 01110  13 43334  14 10001  15 34443
 
 #### Crew wilds
 
@@ -43,7 +42,7 @@ win is multiplied by the **sum** of the multipliers of the crew on its winning p
 carry more than ×1; a line with no such crew is paid ×1.
 
 * **Driver (WD)** carries ×2.
-* **Safecracker (WC)** carries ×2 in the base game.
+* **Safecracker (WC)** lands in the base game showing ×2, ×3 or ×5 (weights 80 : 15 : 5).
 * **Muscle (WM)** carries ×1 and fills its whole reel with Muscle wilds when it lands. Cells
   holding a scatter or another crew member keep them.
 * **Hacker (WH)** copies the highest multiplier any other crew member on the board carries,
@@ -54,15 +53,21 @@ lines are paid.
 
 #### The Job (free spins)
 
-* 3, 4 or 5 scatters in the base game award 10, 12 or 15 free spins.
-* The Job always starts with a Safecracker at ×1 on a random cell of reel 2.
+* 3, 4 or 5 scatters in the base game start The Job with 10 free spins. The number of
+  scatters is its tier:
+  - 3 scatters, **The Job**: a Safecracker at ×1 on reel 2.
+  - 4 scatters, **Inside Job**: that Safecracker and a second one at ×2 on reel 2.
+  - 5 scatters, **The Heist**: that Safecracker and two more at ×5 on reel 2.
+  The starting Safecrackers take random cells among the three middle rows of reel 2.
 * Drivers and Safecrackers that land in The Job are sticky for the rest of the feature.
   Muscles and Hackers act only on the spin they land, as in the base game.
 * In The Job a Safecracker carries ×1 when it lands, and every time it is on a winning line it
   climbs one step of its ladder after the spin is paid:
-  1 → 2 → 3 → 5 → 8 → 12 → 20 → 30 → 50 → 80 → 120 → 200 → 300 → 500 → 1,000 (top).
+  1 → 2 → 3 → 4 → 5 → 6 → 8 → 10 → 15 → 20 → 30 → 50 → 100 → 150 → 250 → 500 → 1,000 (top).
 * Before every free spin each sticky Driver drives one reel to the left, keeping its row and
   its ×2. It passes over cells other sticky crew hold. A Driver on reel 1 drives off the board.
+* The Getaway: every Driver that drives off lifts every Safecracker on the board two steps up
+  the ladder, before the reels spin.
 * Sticky crew cover whatever the reels show in their cells.
 * Every scatter that lands during The Job adds one free spin.
 
@@ -72,11 +77,11 @@ lines are paid.
 |--------|-------|--------------|
 | base   | 1×    | normal play |
 | ante   | 2×    | The Job about 3× as often |
-| bonus  | 130×  | starts The Job with 10 free spins |
-| inside | 290×  | The Job with 10 free spins and a second Safecracker at ×2 on reel 2 |
-| heist  | 600×  | The Job with 10 free spins and two more Safecrackers at ×3 on reel 2 |
+| bonus  | 100×  | starts The Job (3 scatters) |
+| inside | 200×  | starts Inside Job (4 scatters) |
+| heist  | 650×  | starts The Heist (5 scatters) |
 
-A bought round's opening board shows exactly 3 scatters; its own line wins are paid.
+A bought round's opening board shows its tier's scatters (3, 4 or 5); its own line wins are paid.
 
 #### Events (beyond the SDK's standard ones)
 
@@ -88,4 +93,6 @@ Cells are {reel, row} with rows counting the padding row, like winInfo.
 * `crewHack` — Hackers take a multiplier (cell, multiplier).
 * `crewBoard` — every crew member on the board as the lines are paid (cell, crew, multiplier,
   sticky). Sent after the reveal and the crew actions on every board that holds crew.
+* `crewGetaway` — after `crewMove`, when Drivers drove off: how many (drivers) and the
+  Safecrackers that climbed (cell, new multiplier).
 * `crewUpgrade` — after a free spin is paid: Safecrackers that climbed (cell, new multiplier).

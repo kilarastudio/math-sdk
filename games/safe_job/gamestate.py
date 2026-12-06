@@ -13,6 +13,7 @@ class GameState(GameStateOverride):
             self.play_board()
             self.win_manager.update_gametype_wins(self.gametype)
             if self.check_fs_condition() and self.check_freespin_entry():
+                self.job_tier = min(5, self.count_special_symbols("scatter"))
                 self.run_freespin_from_base()
             self.evaluate_finalwin()
             self.check_repeat()
@@ -42,6 +43,7 @@ class GameState(GameStateOverride):
         self.quiet = True
         self.betmode = mode
         self.tot_fs = self.config.fs_by_scatters[scatters]
+        self.job_tier = scatters
         self.reset_fs_spin()
         self.start_crew()
         while self.fs < self.tot_fs and not self.wincap_triggered:
@@ -57,4 +59,5 @@ class GameState(GameStateOverride):
             "wd": self.crew_landed["WD"],
             "top": top,
             "upgrades": self.upgrades,
+            "getaways": self.getaways,
         }

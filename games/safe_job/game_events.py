@@ -6,6 +6,7 @@ CREW_HACK = "crewHack"
 CREW_BOARD = "crewBoard"
 CREW_UPGRADE = "crewUpgrade"
 CREW_START = "crewStart"
+CREW_GETAWAY = "crewGetaway"
 
 
 def _cell(gamestate, reel, row):
@@ -66,7 +67,7 @@ def crew_board_event(gamestate):
 
 
 def crew_upgrade_event(gamestate, upgrades: list):
-    """The Job: Safecrackers that took part in a win double their multiplier."""
+    """The Job: Safecrackers that took part in a win climb one step of their ladder."""
     _add(
         gamestate,
         {"type": CREW_UPGRADE, "upgrades": [{"cell": _cell(gamestate, reel, row), "multiplier": m} for reel, row, m in upgrades]},
@@ -78,4 +79,16 @@ def crew_start_event(gamestate, placed: list):
     _add(
         gamestate,
         {"type": CREW_START, "crew": [{"cell": _cell(gamestate, reel, row), "crew": name, "multiplier": m} for reel, row, name, m in placed]},
+    )
+
+
+def crew_getaway_event(gamestate, drivers: int, upgrades: list):
+    """The Job: Drivers drove off reel 1, so every Safecracker climbs (cell, new multiplier)."""
+    _add(
+        gamestate,
+        {
+            "type": CREW_GETAWAY,
+            "drivers": drivers,
+            "upgrades": [{"cell": _cell(gamestate, reel, row), "multiplier": m} for reel, row, m in upgrades],
+        },
     )

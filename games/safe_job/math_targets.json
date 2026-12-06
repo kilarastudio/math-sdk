@@ -1,0 +1,164 @@
+{
+ "_note": "Design targets for Safe Job (MATH.md), pass 4 of 2026-12-02: 5x5, 15 lines, scatter tiers, fence weights. Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set from market data (Engine Insights, 60 top new releases: median std 34, top-20 new 37.7, median max win 42,000x) and from unforced measurements, before the final weighting was read.",
+ "base": {
+  "rtp": [
+   0.9665,
+   0.967
+  ],
+  "cost": [
+   1,
+   1
+  ],
+  "std": [
+   32,
+   37
+  ],
+  "_std": "market median 34; twenty most played new releases 37.7",
+  "hit": [
+   0.27,
+   0.33
+  ],
+  "_hit": "the reels give 29.4% unforced",
+  "feature_every": [
+   175,
+   215
+  ],
+  "_feature_every": "the reels give 1 in 145 unforced (five rows show more scatters); the solved rate is what the RTP needs",
+  "feature_avg_win": [
+   92,
+   112
+  ],
+  "base_rtp": [
+   0.4,
+   0.47
+  ],
+  "feature_rtp_share": [
+   0.52,
+   0.6
+  ],
+  "max_win": [
+   50000,
+   50000
+  ],
+  "max_win_every": [
+   5000000,
+   10000001
+  ],
+  "win_below_cost_of_hits": [
+   null,
+   0.68
+  ]
+ },
+ "ante": {
+  "rtp": [
+   0.9665,
+   0.967
+  ],
+  "cost": [
+   2,
+   2
+  ],
+  "std": [
+   null,
+   58
+  ],
+  "feature_every": [
+   60,
+   80
+  ],
+  "max_win": [
+   50000,
+   50000
+  ]
+ },
+ "bonus": {
+  "rtp": [
+   0.9665,
+   0.967
+  ],
+  "cost": [
+   100,
+   100
+  ],
+  "std": [
+   null,
+   58
+  ],
+  "pays_back_cost": [
+   0.16,
+   null
+  ],
+  "median_of_cost": [
+   0.24,
+   null
+  ],
+  "below_tenth_of_cost": [
+   null,
+   0.22
+  ],
+  "max_win": [
+   50000,
+   50000
+  ]
+ },
+ "inside": {
+  "rtp": [
+   0.9665,
+   0.967
+  ],
+  "cost": [
+   200,
+   200
+  ],
+  "std": [
+   null,
+   58
+  ],
+  "pays_back_cost": [
+   0.17,
+   null
+  ],
+  "median_of_cost": [
+   0.27,
+   null
+  ],
+  "below_tenth_of_cost": [
+   null,
+   0.17
+  ],
+  "max_win": [
+   50000,
+   50000
+  ]
+ },
+ "heist": {
+  "rtp": [
+   0.9665,
+   0.967
+  ],
+  "cost": [
+   650,
+   650
+  ],
+  "std": [
+   null,
+   58
+  ],
+  "pays_back_cost": [
+   0.19,
+   null
+  ],
+  "median_of_cost": [
+   0.26,
+   null
+  ],
+  "below_tenth_of_cost": [
+   null,
+   0.19
+  ],
+  "max_win": [
+   50000,
+   50000
+  ]
+ }
+}

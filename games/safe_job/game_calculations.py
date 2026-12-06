@@ -4,7 +4,7 @@ from src.executables.executables import Executables
 
 
 class GameCalculations(Executables):
-    """Game specific calculations for The Vault Job."""
+    """Game specific calculations for Safe Job."""
 
     def crew_mult_at(self, reel: int, row: int) -> int:
         sym = self.board[reel][row]

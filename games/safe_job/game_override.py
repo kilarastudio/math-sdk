@@ -10,6 +10,8 @@ class GameStateOverride(GameExecutables):
         self.quiet = False
         self.sticky = {}
         self.upgrades = 0
+        self.getaways = 0
+        self.job_tier = 3
         self.crew_landed = {"WD": 0, "WC": 0}
 
     def reset_fs_spin(self):

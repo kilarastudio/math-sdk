@@ -1,17 +1,19 @@
-"""Replay The Vault Job's published books against readme.txt, independently of the game code.
+"""Replay Safe Job's published books against readme.txt, independently of the game code.
 
 Usage (from the math-sdk root):
-    uv run python games/vault_job/verify_books.py [--modes base bonus ...] [--limit N]
+    uv run python games/safe_job/verify_books.py [--modes base bonus ...] [--limit N]
 
 For every book it rebuilds each board from its events and checks:
-* line wins recomputed from the board (paytable, 20 lines, crew substitution, crew-only lines as
+* line wins recomputed from the board (paytable, 15 lines, crew substitution, crew-only lines as
   H1, multiplier = sum of crew multipliers above x1 on the winning positions) equal winInfo;
 * Muscle fills its reel except scatters and other crew; Hackers carry the highest other crew
   multiplier (at least x2);
-* The Job: starts with a x1 Safecracker on reel 2 (plus the mode's extra crew), sticky crew keep
-  their cells, Drivers move one reel left past sticky crew, Safecrackers on a winning line climb
-  exactly one ladder step, every scatter adds one spin;
-* the round's total (capped at 20,000x) equals the book's payoutMultiplier and the lookup table.
+* The Job: starts with a x1 Safecracker on reel 2's middle rows (plus the extra crew of its
+  tier: 3, 4 or 5 scatters; a bought mode opens with its tier's scatters), sticky crew keep
+  their cells, Drivers move one reel left past sticky crew, a Driver that drives off lifts every
+  Safecracker two ladder steps, Safecrackers on a winning line climb exactly one ladder step,
+  every scatter adds one spin; in the base game a Safecracker shows x2, x3 or x5;
+* the round's total (capped at 25,000x) equals the book's payoutMultiplier and the lookup table.
 """
 
 import argparse
@@ -30,15 +32,21 @@ PAYS = {
     "H1": (1.5, 6, 25), "H2": (1, 3, 12), "H3": (0.5, 2, 8), "H4": (0.4, 1.5, 6),
     "L1": (0.3, 0.7, 2.5), "L2": (0.2, 0.5, 2), "L3": (0.1, 0.4, 1.5), "L4": (0.1, 0.3, 1.2),
 }
+ROWS = 5
 LINES = [
-    "00000", "11111", "22222", "33333", "01210", "12321", "32123", "21012", "00100", "11211",
-    "22322", "33233", "22122", "11011", "01110", "12221", "23332", "32223", "21112", "10001",
+    "22222", "11111", "33333", "00000", "44444", "01210", "43234", "12321", "32123", "21012",
+    "23432", "01110", "43334", "10001", "34443",
 ]
 CREW = {"WD", "WC", "WM", "WH"}
-LADDER = (1, 2, 3, 5, 8, 12, 20, 30, 50, 80, 120, 200, 300, 500, 1000)
-FS = {3: 10, 4: 12, 5: 15}
-START = {"bonus": [("WC", 1)], "inside": [("WC", 1), ("WC", 2)], "heist": [("WC", 1), ("WC", 3), ("WC", 3)]}
-CAP = 20000
+LADDER = (1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50, 100, 150, 250, 500, 1000)
+GETAWAY_STEPS = 2
+BASE_SAFECRACKER = (2, 3, 5)
+FS = {3: 10, 4: 10, 5: 10}
+# The crew The Job starts with, by the scatters that started it (its tier).
+START = {3: [("WC", 1)], 4: [("WC", 1), ("WC", 2)], 5: [("WC", 1), ("WC", 5), ("WC", 5)]}
+START_ROWS = (1, 2, 3)
+MODE_TIER = {"bonus": 3, "inside": 4, "heist": 5}
+CAP = 50000
 
 
 def books(mode):
@@ -99,21 +107,24 @@ def verify(book, mode):
     spins_total = spins_done = 0
     expect_moves = None
     stats = {"boards": 0, "job": 0}
+    tier = 3
     while i < len(ev):
         e = ev[i]
         t = e["type"]
         if t == "crewStart":
             in_job = True
             placed = [(c["crew"], c["multiplier"]) for c in e["crew"]]
-            check(sorted(placed) == sorted(START.get(mode, [("WC", 1)])), f"start crew {placed}")
+            check(sorted(placed) == sorted(START[tier]), f"start crew {placed} for {tier} scatters")
             for c in e["crew"]:
                 cell = (c["cell"]["reel"], c["cell"]["row"] - 1)
-                check(cell[0] == 1, "start crew off reel 2")
+                check(cell[0] == 1 and cell[1] in START_ROWS, "start crew off reel 2's middle rows")
                 sticky[cell] = (c["crew"], c["multiplier"])
             stats["job"] = 1
         elif t == "freeSpinTrigger":
             spins_total = e["totalFs"]
-            check(spins_total == FS[len(e["positions"])], "free spins by scatters")
+            tier = len(e["positions"])
+            check(spins_total == FS[tier], "free spins by scatters")
+            check(mode not in MODE_TIER or MODE_TIER[mode] == tier, f"{mode} opened with {tier} scatters")
         elif t == "updateFreeSpin":
             spins_done += 1
             check(e["amount"] == spins_done, "spin counter")
@@ -138,33 +149,58 @@ def verify(book, mode):
                         check((rec["to"]["reel"], rec["to"]["row"] - 1) == (target, cell[1]), "driver target")
                         sticky[(target, cell[1])] = ("WD", moved[cell])
                 i += 1
+                left = sum(1 for x in mv if x["to"] is None)
+                want = {}
+                for cell, (name, m) in sticky.items():
+                    if name == "WC" and left and m < LADDER[-1]:
+                        want[cell] = LADDER[min(LADDER.index(m) + left * GETAWAY_STEPS, len(LADDER) - 1)]
+                if want:
+                    check(i + 1 < len(ev) and ev[i + 1]["type"] == "crewGetaway", "missing crewGetaway")
+                    g = ev[i + 1]
+                    ups = {(x["cell"]["reel"], x["cell"]["row"] - 1): x["multiplier"] for x in g["upgrades"]}
+                    check(g["drivers"] == left and ups == want, f"getaway {ups} vs {want}")
+                    for cell, m in ups.items():
+                        sticky[cell] = ("WC", m)
+                    i += 1
+                else:
+                    check(not (i + 1 < len(ev) and ev[i + 1]["type"] == "crewGetaway"), "getaway without a reason")
         elif t == "reveal":
             stats["boards"] += 1
             board = [[c["name"] for c in reel[1:-1]] for reel in e["board"]]
             job = e["gameType"] == "freegame"
-            mult = [[0] * 4 for _ in range(5)]
+            mult = [[0] * ROWS for _ in range(5)]
+            # A base game Safecracker's multiplier is drawn; read it from crewBoard and check its range.
+            j = i + 1
+            while j < len(ev) and ev[j]["type"] in ("crewExpand", "crewHack"):
+                j += 1
+            shown = {}
+            if j < len(ev) and ev[j]["type"] == "crewBoard":
+                shown = {(x["cell"]["reel"], x["cell"]["row"] - 1): x["multiplier"] for x in ev[j]["crew"]}
             for (r, c), (name, m) in sticky.items():
                 check(board[r][c] == name, f"sticky {name} missing at {(r, c)}")
                 mult[r][c] = m
             for r in range(5):
-                for c in range(4):
+                for c in range(ROWS):
                     n = board[r][c]
                     if n in CREW:
                         check(r >= 1 or (r, c) in sticky, "crew on reel 1")
                         if (r, c) not in sticky:
-                            mult[r][c] = {"WD": 2, "WC": 1 if job else 2, "WM": 1, "WH": 1}[n]
+                            mult[r][c] = {"WD": 2, "WC": 1, "WM": 1, "WH": 1}[n]
+                            if n == "WC" and not job:
+                                mult[r][c] = shown.get((r, c), 0)
+                                check(mult[r][c] in BASE_SAFECRACKER, f"base Safecracker x{mult[r][c]}")
                             if job and n in ("WD", "WC"):
                                 sticky[(r, c)] = (n, mult[r][c])
             # Muscle, then Hacker.
             for r in range(5):
                 if "WM" in board[r]:
-                    for c in range(4):
+                    for c in range(ROWS):
                         if board[r][c] not in CREW and board[r][c] != "S":
                             board[r][c] = "WM"
                             mult[r][c] = 1
-            hackers = [(r, c) for r in range(5) for c in range(4) if board[r][c] == "WH"]
+            hackers = [(r, c) for r in range(5) for c in range(ROWS) if board[r][c] == "WH"]
             if hackers:
-                best = max([mult[r][c] for r in range(5) for c in range(4) if board[r][c] in CREW and board[r][c] != "WH"], default=1)
+                best = max([mult[r][c] for r in range(5) for c in range(ROWS) if board[r][c] in CREW and board[r][c] != "WH"], default=1)
                 for r, c in hackers:
                     mult[r][c] = max(best, 2)
             # The crewBoard event, when present, must agree with this board.
@@ -174,7 +210,7 @@ def verify(book, mode):
             if any(n in CREW for col in board for n in col):
                 check(ev[j]["type"] == "crewBoard", "missing crewBoard")
                 seen = {(x["cell"]["reel"], x["cell"]["row"] - 1): (x["crew"], x["multiplier"]) for x in ev[j]["crew"]}
-                mine = {(r, c): (board[r][c], mult[r][c] or 1) for r in range(5) for c in range(4) if board[r][c] in CREW}
+                mine = {(r, c): (board[r][c], mult[r][c] or 1) for r in range(5) for c in range(ROWS) if board[r][c] in CREW}
                 check(seen == mine, "crewBoard differs from the replayed board")
             win, wins = line_wins(board, mult)
             k = j

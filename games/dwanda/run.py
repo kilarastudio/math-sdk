@@ -1,10 +1,10 @@
-"""Main file for generating results for Dwanda.
+"""Main file for generating results for Phoenix Dragon (code id dwanda).
 
 Usage (from the math-sdk root):
     uv run python games/dwanda/run.py                    # full pipeline, every mode
     uv run python games/dwanda/run.py --sims 2000 --raw  # books only, small sample
     uv run python games/dwanda/run.py --natural 2000000  # only measure the unforced base game
-    uv run python games/dwanda/run.py --feature 100000   # only measure unforced The Job sessions per mode
+    uv run python games/dwanda/run.py --feature 100000   # only measure unforced Duel sessions per tier (bonus = 3 scatters, blaze = 4, eclipse = 5)
     uv run python games/dwanda/run.py --skip-sims        # reweight existing books and re-check
 
 Weights come from game_weights.py (natural frequencies), not the Rust optimizer.
@@ -112,9 +112,10 @@ def measure_natural(config, spins: int, threads: int) -> dict:
 
 
 def feature_chunk(args) -> list:
-    mode, scatters, sessions, seed = args
+    mode, sessions, seed = args
     gs = GameState(GameConfig())
     gs.betmode, gs.criteria = mode, "freegame"
+    scatters = gs.config.buy_scatters[mode]
     gs.config.wincap = 1e12
     random.seed(seed)
     return [gs.run_natural_feature(scatters, mode) for _ in range(sessions)]
@@ -133,7 +134,7 @@ def summarise(rows, rtp, cap):
         "pays_back_cost": round(sum(1 for w in wins if w >= price) / n, 4),
         "below_tenth_of_cost": round(sum(1 for w in wins if w < price / 10) / n, 4),
         "p_cap": sum(1 for r in rows if r["win"] >= cap) / n,
-        "ge": {t: sum(1 for w in wins if w >= t) for t in (1000, 5000, 10000, 15000, 20000, 25000)},
+        "ge": {t: sum(1 for w in wins if w >= t) for t in (1000, 5000, 10000, 15000, 20000, 25000, 35000, 45000)},
         "spins": round(sum(r["spins"] for r in rows) / n, 2),
         "clashes": round(sum(r["clashes"] for r in rows) / n, 2),
         "cells": round(sum(r["cells"] for r in rows) / n, 2),
@@ -142,14 +143,15 @@ def summarise(rows, rtp, cap):
     }
 
 
-def measure_feature(config, sessions: int, threads: int, modes: list, scatters: int = 3) -> dict:
+def measure_feature(config, sessions: int, threads: int, modes: list) -> dict:
     GameState(config)
     per = sessions // threads
     result = {}
     for mode in modes:
         with Pool(threads) as pool:
-            parts = pool.map(feature_chunk, [(mode, scatters, per, 104729 * (i + 1) + len(mode)) for i in range(threads)])
+            parts = pool.map(feature_chunk, [(mode, per, 104729 * (i + 1) + len(mode)) for i in range(threads)])
         rows = [r for p in parts for r in p]
+        scatters = config.buy_scatters[mode]
         s = summarise(rows, config.rtp, config.wincap)
         result[mode] = s
         print(
@@ -157,7 +159,7 @@ def measure_feature(config, sessions: int, threads: int, modes: list, scatters: 
             f"pays back {s['pays_back_cost']:.1%}, under a tenth {s['below_tenth_of_cost']:.1%}, cap 1 in {1 / max(s['p_cap'], 1e-12):,.0f}; "
             f">= {s['ge']}; spins {s['spins']}, clashes made {s['clashes']}, clash cells at end {s['cells']}, cascades {s['cascades']}, top clash {s['top']}"
         )
-    with open(os.path.join(config.library_path, f"feature_{scatters}.json"), "w", encoding="UTF-8") as f:
+    with open(os.path.join(config.library_path, "feature.json"), "w", encoding="UTF-8") as f:
         json.dump(result, f, indent=1)
     return result
 
@@ -201,9 +203,8 @@ if __name__ == "__main__":
     parser.add_argument("--skip-sims", action="store_true", help="reuse the books already in library/")
     parser.add_argument("--natural", type=int, default=None)
     parser.add_argument("--feature", type=int, default=None)
-    parser.add_argument("--scatters", type=int, default=3)
     parser.add_argument("--forced", type=int, default=None)
-    parser.add_argument("--threads", type=int, default=12)
+    parser.add_argument("--threads", type=int, default=6)
     args = parser.parse_args()
 
     config = GameConfig()
@@ -216,7 +217,7 @@ if __name__ == "__main__":
         if args.natural is not None:
             measure_natural(config, args.natural, args.threads)
         if args.feature is not None:
-            measure_feature(config, args.feature, args.threads, [m for m in args.modes if m in BUY_MODES] or BUY_MODES, args.scatters)
+            measure_feature(config, args.feature, args.threads, [m for m in args.modes if m in BUY_MODES] or BUY_MODES)
         sys.exit(0)
 
     if not args.skip_sims:
@@ -242,13 +243,21 @@ if __name__ == "__main__":
                     f"  {criteria:9s} 1 in {s['hr']:,.2f}  avg {s['avg']:.2f}x"
                     f"  (natural: 1 in {s['natural_hr']:,.2f}, avg {s['natural_avg']:.2f}x, tilt {s['theta']:+.4f})"
                 )
+                if "alpha" in s:
+                    print(
+                        f"            tail lift alpha {s['alpha']:.4f}; without it: Duel 1 in {s['unlifted_hr']:,.2f}, "
+                        f"max win 1 in {s['unlifted_max_win_every'] or 0:,.0f}"
+                    )
         config.opt_params = describe_as_conditions(config, report)
         generate_configs(gamestate)
         create_stat_sheet(gamestate, custom_keys=[{"symbol": "scatter"}])
         execute_all_tests(config)
-        workspace = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-        audit = os.path.join(workspace, ".claude", "skills", "stake-reviewer", "scripts", "math_audit.py")
-        profile = os.path.join(workspace, ".claude", "skills", "stake-math", "scripts", "math_profile.py")
+        # The studio workspace holds the audit scripts; a Git worktree elsewhere names it.
+        workspace = os.environ.get("KILARA_WORKSPACE") or os.path.abspath(
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
+        )
+        audit = os.path.join(workspace, ".agents", "skills", "stake-reviewer", "scripts", "math_audit.py")
+        profile = os.path.join(workspace, ".agents", "skills", "stake-math", "scripts", "math_profile.py")
         game_dir = os.path.dirname(os.path.abspath(__file__))
         if os.path.exists(audit):
             subprocess.run([sys.executable, audit, config.publish_path], check=False)

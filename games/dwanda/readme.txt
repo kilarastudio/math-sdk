@@ -1,7 +1,7 @@
-# Dwanda — Cluster Pays with Phoenix and Dragon Territory
+# Phoenix Dragon — Cluster Pays with Phoenix and Dragon Territory
 
-Kilara's fifth game (working name, not yet confirmed; Phoenix vs Dragon). The rules below are
-what the simulation implements; the game's rules page and paytable are written from this file.
+Kilara's game Phoenix Dragon (code id `dwanda`; the name was Dwanda until 2026-12-10). The rules
+below are what the simulation implements; the game's rules page and paytable are written from this file.
 The design, its targets and the last measurements are in MATH.md.
 
 #### Summary
@@ -11,8 +11,8 @@ The design, its targets and the last measurements are in MATH.md.
 * Winning symbols are removed and the board tumbles until it stops paying.
 * 8 paying symbols on two sides: phoenix P1–P4 (warm) and dragon D1–D4 (cool), paying the same
   by rank; and a scatter (S). No wilds.
-* Max win 25,000× the base bet in every mode. Reaching it ends the round.
-* High volatility. RTP 96.70% in every mode.
+* Max win 45,000× the base bet in every mode. Reaching it ends the round.
+* Very high volatility. RTP 96.70% in every mode.
 
 #### Paytable (multiples of the base bet)
 
@@ -36,8 +36,16 @@ belongs to the position: it does not fall with the symbols.
 
 #### The Duel (free spins)
 
-* 3, 4 or 5 scatters award 10, 12 or 15 free spins; 3 or more scatters during the Duel add 5.
-* The Duel starts on an empty territory, and the territory stays for the whole feature.
+* 3 or more scatters start the Duel with 10 free spins; 3 or more scatters during the Duel add 5.
+* The number of scatters at the trigger sets the tier, which is the territory the Duel starts on:
+
+| scatters  | tier    | the Duel starts on |
+|-----------|---------|--------------------|
+| 3         | Duel    | an empty territory |
+| 4         | Blaze   | 5 Clash cells at ×4 on random cells |
+| 5 or more | Eclipse | the territory already split: reels 1–3 phoenix, reels 5–7 dragon, and the middle reel a front line of 7 Clash cells at ×4, its centre cell at ×8 |
+
+* The territory stays for the whole feature.
 * In the Duel a winning cluster's mark also spreads to the cells next to it (side to side and
   top to bottom). A spread mark on the other side's territory makes a Clash cell at ×2; a spread
   mark does not double an existing Clash cell.
@@ -48,14 +56,17 @@ belongs to the position: it does not fall with the symbols.
 |---------|------|--------------|
 | base    | 1×   | normal play |
 | ante    | 3×   | the Duel about 4.5× as often |
-| bonus   | 160× | starts the Duel with 10 free spins |
-| blaze   | 250× | the Duel with 5 Clash cells at ×4 on random cells |
-| eclipse | 500× | the Duel with 9 Clash cells at ×8 on random cells |
+| bonus   | 160× | starts the Duel (3 scatters) |
+| blaze   | 250× | starts the Blaze tier (4 scatters) |
+| eclipse | 500× | starts the Eclipse tier (5 scatters) |
 
-A bought round's opening board shows exactly 3 scatters.
+A bought round's opening board shows exactly its tier's scatters, and plays what the same
+number of scatters gives in normal play.
 
 #### Events (beyond the SDK's standard ones)
 
 * `territory` — the whole territory after it changes: `marks` [reel][row] (0 none, 1 phoenix,
   2 dragon, 3 clash) and `clash` values, rows without padding; `reason` is "marked" (after a
-  winning cascade) or "start" (a bought Duel begins with Clash cells).
+  winning cascade) or "start" (the Duel begins). A "start" event is sent for every Duel, right
+  after `freeSpinTrigger` and before the first `updateFreeSpin`, and also carries `tier`:
+  "duel", "blaze" or "eclipse".

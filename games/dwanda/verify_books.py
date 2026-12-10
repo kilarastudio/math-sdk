@@ -1,4 +1,4 @@
-"""Replay Dwanda's published books against the rules in readme.txt, independently of the game code.
+"""Replay Phoenix Dragon's (code id dwanda) published books against the rules in readme.txt, independently of the game code.
 
 Usage (from the math-sdk root):
     uv run python games/dwanda/verify_books.py [mode ...] [--limit N]
@@ -11,9 +11,13 @@ For every book of every mode it follows the events and checks that:
   the order paid: unmarked cells take the cluster's side, the other side's cells become Clash
   cells at x2, Clash cells under the cluster double (cap x1,024); in the Duel the mark also
   spreads to the cells next to each cluster without doubling Clash cells there;
-* the base game starts every round on an empty territory; the Duel starts on an empty territory,
-  plus the Clash cells a bought mode names, and keeps it for the whole feature;
-* 3/4/5 scatters award 10/12/15 free spins and 3+ during the Duel add 5; a bought round has 3;
+* the base game starts every round on an empty territory; the Duel starts on the territory of its
+  tier (3 scatters: empty; 4: five Clash cells at x4 and nothing else; 5 or more: reels 1-3
+  phoenix, reels 5-7 dragon, the middle reel seven Clash cells at x4 with the centre one at x8),
+  says so in a "start"
+  territory event that names the tier, and keeps the territory for the whole feature;
+* every tier awards 10 free spins and 3+ scatters during the Duel add 5; a bought round opens
+  with its tier's scatters (bonus 3, blaze 4, eclipse 5);
 * scatters never leave the board in a cascade;
 * the round's payout is the sum of its wins, capped at the max win, and equals the lookup table.
 
@@ -33,8 +37,12 @@ from game_config import GameConfig
 HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLISH = os.path.join(HERE, "library", "publish_files")
 SIZE = 7
-BOUGHT = {"bonus": (0, 0), "blaze": (5, 4), "eclipse": (9, 8)}
-FS = {3: 10, 4: 12, 5: 15}
+BOUGHT = {"bonus": 3, "blaze": 4, "eclipse": 5}
+TIERS = {3: "duel", 4: "blaze", 5: "eclipse"}
+FS = 10
+BLAZE_CELLS, BLAZE_VALUE = 5, 4
+FRONT_LINE = [4, 4, 4, 8, 4, 4, 4]  # eclipse: the middle reel, top row first
+MIDDLE = SIZE // 2
 CAP = 1024
 NONE, PHOENIX, DRAGON, CLASH = 0, 1, 2, 3
 
@@ -111,6 +119,7 @@ def verify(book: dict, mode: str, config: GameConfig, payout_cents: int) -> None
     capped = False
     last_wins = []
     expect_start = False
+    tier = None
 
     def scatters() -> int:
         return sum(1 for reel in range(SIZE) for row in range(1, SIZE + 1) if board[reel][row]["name"] == "S")
@@ -119,14 +128,23 @@ def verify(book: dict, mode: str, config: GameConfig, payout_cents: int) -> None
         kind = event["type"]
         if kind == "territory":
             if event["reason"] == "start":
-                need(expect_start, f"event {n}: Clash cells placed outside the start of a bought Duel")
-                count, value = BOUGHT[mode]
-                cells = [(r, c) for r in range(SIZE) for c in range(SIZE) if event["marks"][r][c] == CLASH]
-                need(len(cells) == count, f"event {n}: {len(cells)} starting Clash cells, {mode} brings {count}")
-                need(all(event["clash"][r][c] == value for r, c in cells), f"event {n}: starting Clash values")
-                need(all(event["marks"][r][c] in (NONE, CLASH) for r in range(SIZE) for c in range(SIZE)), f"event {n}: sides at the start")
-                marks = [list(col) for col in event["marks"]]
-                clash = [list(col) for col in event["clash"]]
+                need(expect_start, f"event {n}: a start territory outside the start of the Duel")
+                need(event.get("tier") == tier, f"event {n}: tier {event.get('tier')}, the trigger says {tier}")
+                m, v = event["marks"], event["clash"]
+                everywhere = [(r, c) for r in range(SIZE) for c in range(SIZE)]
+                if tier == "duel":
+                    need(all(m[r][c] == NONE and v[r][c] == 0 for r, c in everywhere), f"event {n}: the Duel starts empty")
+                elif tier == "blaze":
+                    cells = [(r, c) for r, c in everywhere if m[r][c] == CLASH]
+                    need(len(cells) == BLAZE_CELLS, f"event {n}: {len(cells)} starting Clash cells, blaze brings {BLAZE_CELLS}")
+                    need(all(m[r][c] in (NONE, CLASH) for r, c in everywhere), f"event {n}: sides at the start of blaze")
+                    need(all(v[r][c] == (BLAZE_VALUE if m[r][c] == CLASH else 0) for r, c in everywhere), f"event {n}: starting Clash values")
+                else:
+                    for r, c in everywhere:
+                        want = (CLASH, FRONT_LINE[c]) if r == MIDDLE else ((PHOENIX, 0) if r < MIDDLE else (DRAGON, 0))
+                        need((m[r][c], v[r][c]) == want, f"event {n}: eclipse starts with cell {r},{c} as {m[r][c]}/{v[r][c]}")
+                marks = [list(col) for col in m]
+                clash = [list(col) for col in v]
                 expect_start = False
             else:
                 need(last_wins, f"event {n}: territory changed without a winning cascade")
@@ -134,9 +152,8 @@ def verify(book: dict, mode: str, config: GameConfig, payout_cents: int) -> None
                 need(event["marks"] == marks and event["clash"] == clash, f"event {n}: territory differs from the replay")
                 last_wins = []
             continue
-        if kind == "updateFreeSpin" and expect_start:
-            need(BOUGHT.get(mode, (0, 0))[0] == 0, f"event {n}: the bought Duel did not place its Clash cells")
-            expect_start = False
+        if kind == "updateFreeSpin":
+            need(not expect_start, f"event {n}: the Duel began without its start territory")
         if kind == "reveal":
             board = [list(column) for column in event["board"]]
             if not in_fs:
@@ -190,14 +207,16 @@ def verify(book: dict, mode: str, config: GameConfig, payout_cents: int) -> None
             need(not in_fs, f"event {n}: the Duel triggered twice")
             trigger = len(event["positions"])
             need(trigger == scatters(), f"event {n}: trigger positions differ from the board")
+            need(trigger >= 3, f"event {n}: the Duel triggered with {trigger} scatters")
             if mode in BOUGHT:
-                need(trigger == 3, f"event {n}: {mode} round with {trigger} scatters")
-            fs_total = FS.get(trigger, 15)
+                need(trigger == BOUGHT[mode], f"event {n}: {mode} round with {trigger} scatters")
+            tier = TIERS[min(trigger, 5)]
+            fs_total = FS
             need(event["totalFs"] == fs_total, f"event {n}: {event['totalFs']} spins for {trigger} scatters")
             in_fs = True
             marks = [[NONE] * SIZE for _ in range(SIZE)]
             clash = [[0] * SIZE for _ in range(SIZE)]
-            expect_start = mode in BOUGHT and BOUGHT[mode][0] > 0
+            expect_start = True
             last_wins = []
         elif kind == "updateFreeSpin":
             fs_spins += 1

@@ -19,7 +19,7 @@ class GameState(GameStateOverride):
             self.evaluate_finalwin()
             self.check_repeat()
         if self.tail_attempts:
-            self.record({"tail_attempts": self.tail_attempts})
+            self.record({"tail_attempts": self.tail_attempts, "sample": self.criteria})
         self.imprint_wins()
 
     def run_freespin_from_base(self, scatter_key: str = "scatter") -> None:

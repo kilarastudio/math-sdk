@@ -1,15 +1,20 @@
 """Natural lookup tables (adapted from Floppy Lop).
 
 Instead of the Rust optimizer (which reshapes each category into its own trial distribution),
-every book keeps the frequency the reels give it. Nothing is placed by hand, the max win included:
+every book keeps the frequency the reels give it, except for the tail lift below. No round is
+forced to the max win:
 
 * Base game. The share of spins that win without triggering free spins, and that share's
   average, are what unforced play gives (library/natural.json, from run.py --natural) and
   what the base game books average.
-* Free spins. Books keep their simulated frequency. Books at or above the tail threshold
-  also come from a dedicated "freegame_tail" sample; all tail books share the probability the
-  reels give the tail (tail books kept / rounds tried), so the extra books add detail to the
-  rare range, up to the max win, without changing its weight.
+* Free spins. Books keep their simulated frequency. Books at or above a tail threshold also
+  come from dedicated samples ("freegame_tail", "freegame_peak"); the books of a range share
+  the probability the reels give that range (books kept / rounds tried), so the extra books
+  add detail to the rare range, up to the max win, without changing its weight.
+* Tail lift, spin modes only (config.tail_lift): the reels alone reach the max win rarer than
+  the design allows, so Duel rounds from 10,000x up are weighted by (win / 10,000) ** alpha,
+  alpha solved so the base mode reaches the max win at its design odds. Smooth, so no gap and
+  no placed max win; the Duel's frequency pays for it.
 * The one free number per spin mode is how often free spins trigger. It is solved so the mode
   returns its RTP at its cost, and should land next to the natural rate in base.
   In ante it is what the higher cost buys.
@@ -44,15 +49,16 @@ def read_books(library_path: str, mode: str) -> list:
     return books
 
 
-def read_tail_attempts(library_path: str, mode: str) -> int:
-    """Rounds tried while sampling the mode's tail books (recorded by gamestate.run_spin)."""
+def read_tail_attempts(library_path: str, mode: str) -> dict:
+    """{sample criteria: rounds tried} while sampling the mode's tail books (gamestate.run_spin)."""
     with open(os.path.join(library_path, "forces", f"force_record_{mode}.json"), encoding="UTF-8") as f:
         records = json.load(f)
-    attempts = 0
+    attempts = {}
     for record in records:
-        for key in record["search"]:
-            if key["name"] == "tail_attempts":
-                attempts += int(key["value"]) * len(record["bookIds"])
+        keys = {key["name"]: key["value"] for key in record["search"]}
+        if "tail_attempts" in keys:
+            sample = keys["sample"]
+            attempts[sample] = attempts.get(sample, 0) + int(keys["tail_attempts"]) * len(record["bookIds"])
     return attempts
 
 
@@ -75,34 +81,80 @@ def tilt(wins: list, base: list, target_avg: float) -> tuple:
     return [b * (1 + w) ** theta for b, w in zip(base, wins)], theta
 
 
-def freegame_shares(by_criteria: dict, tail_min, attempts: int) -> tuple:
-    """Free spins books with their natural relative weights (summing to 1)."""
+def freegame_shares(by_criteria: dict, samples: list, attempts: dict) -> tuple:
+    """Free spins books with their natural relative weights (summing to 1).
+
+    `samples` is [(criteria, min_win)] by rising threshold. The thresholds cut the wins into
+    ranges; a range is reached by the ordinary books and by every sample whose threshold is at
+    or below it, so the range's probability is (books in it) / (rounds those sources tried),
+    shared equally by its books.
+    """
     sims = by_criteria["freegame"]
-    if tail_min is None or "freegame_tail" not in by_criteria:
+    samples = [(c, m) for c, m in samples if c in by_criteria]
+    if not samples:
         return sims, [1.0 / len(sims)] * len(sims)
-    tier = by_criteria["freegame_tail"]
-    body = [(s, w) for s, w in sims if w < tail_min]
-    tail = [(s, w) for s, w in sims if w >= tail_min] + tier
-    # Pooled estimate of how often free spins reach the tail: ordinary books plus the tail sampling.
-    tail_share = (len(sims) - len(body) + len(tier)) / (len(sims) + attempts)
-    base = [(1 - tail_share) / len(body)] * len(body) + [tail_share / len(tail)] * len(tail)
-    return body + tail, base
+    edges = [m for _, m in samples] + [float("inf")]
+    out_sims = [(s, w) for s, w in sims if w < edges[0]]
+    n_body = len(out_sims)
+    shares = []
+    tried = len(sims)
+    for k, (criteria, low) in enumerate(samples):
+        tried += attempts[criteria]
+        high = edges[k + 1]
+        books = [(s, w) for s, w in sims if low <= w < high]
+        for c, _ in samples[: k + 1]:
+            books += [(s, w) for s, w in by_criteria[c] if low <= w < high]
+        share = len(books) / tried
+        out_sims += books
+        shares += [share / len(books)] * len(books)
+    body = (1 - sum(shares)) / n_body
+    return out_sims, [body] * n_body + shares
 
 
-def build_mode(config, mode: str, books: list, natural: dict) -> tuple:
-    """Return ({sim: probability}, summary) for one mode."""
+def lift(base: list, wins: list, start: float, alpha: float) -> list:
+    """Relative weights with wins from `start` up multiplied by (win / start) ** alpha."""
+    return [b * (w / start) ** alpha if w >= start else b for b, w in zip(base, wins)]
+
+
+def solve_lift(config, fs_base: list, fs_wins: list, base_value: float, target: float) -> float:
+    """alpha for which the mode reaches the max win once in config.tail_lift["max_win_every"]."""
+    start, every = config.tail_lift["from"], config.tail_lift["max_win_every"]
+
+    def p_max(alpha):
+        rel = lift(fs_base, fs_wins, start, alpha)
+        p_fs = (target - base_value) / (sum(r * w for r, w in zip(rel, fs_wins)) - sum(rel) * base_value)
+        return p_fs * sum(r for r, w in zip(rel, fs_wins) if w >= config.wincap)
+
+    lo, hi = -3.0, 3.0
+    if not p_max(lo) <= 1 / every <= p_max(hi):
+        # A small test sample holds no max win book. A full sample must not come here.
+        print("WARNING: no tail lift solved (too few max win books); the weights are natural")
+        return 0.0
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        if p_max(mid) < 1 / every:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def build_mode(config, mode: str, books: list, natural: dict, alpha=None) -> tuple:
+    """Return ({sim: probability}, summary) for one mode. `alpha` is the tail lift of a spin
+    mode; None solves it from this mode's books (the base mode)."""
     betmode = next(bm for bm in config.bet_modes if bm.get_name() == mode)
     cost = betmode.get_cost()
     target = (config.rtp - RTP_MARGIN) * cost  # expected payout per round, in base bets
-    tail_min = None
-    for d in betmode.get_distributions():
-        tail_min = d._conditions.get("min_win", tail_min)
+    samples = sorted(
+        ((d._criteria, d._conditions["min_win"]) for d in betmode.get_distributions() if "min_win" in d._conditions),
+        key=lambda sample: sample[1],
+    )
     by_criteria = {}
     for sim, criteria, cents in books:
         by_criteria.setdefault(criteria, []).append((sim, cents / 100))
 
-    attempts = read_tail_attempts(config.library_path, mode) if "freegame_tail" in by_criteria else 0
-    fs_sims, fs_base = freegame_shares(by_criteria, tail_min, attempts)
+    attempts = read_tail_attempts(config.library_path, mode) if samples else {}
+    fs_sims, fs_base = freegame_shares(by_criteria, samples, attempts)
     fs_wins = [w for _, w in fs_sims]
     fs_natural_avg = sum(b * w for b, w in zip(fs_base, fs_wins))
     probs, summary = {}, {}
@@ -120,12 +172,20 @@ def build_mode(config, mode: str, books: list, natural: dict) -> tuple:
     base_sims = by_criteria["basegame"]
     base_avg = sum(w for _, w in base_sims) / len(base_sims)
     base_value = hit_given_no_fs * base_avg  # a spin that does not trigger free spins
-    p_fs = (target - base_value) / (fs_natural_avg - base_value)
+    natural_p_fs = (target - base_value) / (fs_natural_avg - base_value)
+    natural_p_max = natural_p_fs * sum(b for b, w in zip(fs_base, fs_wins) if w >= config.wincap)
+    if alpha is None:
+        alpha = solve_lift(config, fs_base, fs_wins, base_value, target)
+    rel = lift(fs_base, fs_wins, config.tail_lift["from"], alpha)
+    # rel sums to a little over 1: p_scale is the rate of the Duel before the lift adds to its tail.
+    p_scale = (target - base_value) / (sum(r * w for r, w in zip(rel, fs_wins)) - sum(rel) * base_value)
+    p_fs = p_scale * sum(rel)
     assert 0 < p_fs < 1, f"{mode}: free spins rate {p_fs} is not a probability; check the cost"
     p_base = (1 - p_fs) * hit_given_no_fs
     p_zero = 1 - p_fs - p_base
-    for (sim, _), share in zip(fs_sims, fs_base):
-        probs[sim] = p_fs * share
+    for (sim, _), r in zip(fs_sims, rel):
+        probs[sim] = p_scale * r
+    fs_avg = sum(r * w for r, w in zip(rel, fs_wins)) / sum(rel)
     for sim, _ in base_sims:
         probs[sim] = p_base / len(base_sims)
     zeros = by_criteria["0"]
@@ -133,10 +193,13 @@ def build_mode(config, mode: str, books: list, natural: dict) -> tuple:
         probs[sim] = p_zero / len(zeros)
     summary["freegame"] = {
         "hr": 1 / p_fs,
-        "avg": fs_natural_avg,
+        "avg": fs_avg,
         "natural_hr": 1 / nat["p_freegame"],
         "natural_avg": fs_natural_avg,
         "theta": 0.0,
+        "alpha": alpha,
+        "unlifted_hr": 1 / natural_p_fs,
+        "unlifted_max_win_every": 1 / natural_p_max if natural_p_max else None,
     }
     summary["basegame"] = {
         "hr": 1 / p_base,
@@ -160,9 +223,13 @@ def write_natural_lookups(config, modes: list) -> dict:
     with open(os.path.join(config.library_path, "natural.json"), encoding="UTF-8") as f:
         natural = json.load(f)
     report = {}
+    alpha = None
     for mode in modes:
         books = read_books(config.library_path, mode)
-        probs, summary = build_mode(config, mode, books, natural)
+        # The base mode solves the tail lift; the other spin modes use the same one.
+        probs, summary = build_mode(config, mode, books, natural, alpha if mode != "base" else None)
+        if mode == "base":
+            alpha = summary["freegame"]["alpha"]
         path = os.path.join(config.publish_path, f"lookUpTable_{mode}_0.csv")
         with open(path, "w", encoding="UTF-8") as f:
             for sim, _, cents in books:

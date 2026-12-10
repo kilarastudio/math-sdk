@@ -41,4 +41,6 @@ class GameStateOverride(GameExecutables):
                 if self.final_win < min_win:
                     self.repeat = True
         self.repeat_count += 1
-        self.check_current_repeat_count()
+        if self.get_current_distribution_conditions().get("min_win") is None:
+            # Tail samples repeat thousands of times by design; no warning for those.
+            self.check_current_repeat_count()

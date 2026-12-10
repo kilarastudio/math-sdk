@@ -62,14 +62,25 @@ class GameExecutables(GameCalculations):
             territory_event(self, "marked")
 
     def start_clash(self):
-        """A bought Duel can start with Clash cells on random cells."""
-        count, value = self.config.buy_start_clash.get(self.betmode, (0, 0))
-        if count:
-            cells = [(r, c) for r in range(self.config.num_reels) for c in range(self.config.num_rows[r])]
-            for reel, row in random.sample(cells, count):
+        """Lay out the territory the Duel's tier starts on (config.duel_start)."""
+        tier = self.config.duel_tier(self.trigger_scatters)
+        start = self.config.duel_start[tier]
+        reels, rows = self.config.num_reels, self.config.num_rows
+        if "random" in start:
+            cells = [(r, c) for r in range(reels) for c in range(rows[r])]
+            for reel, row in random.sample(cells, start["random"]["count"]):
                 self.marks[reel][row] = CLASH
-                self.clash[reel][row] = value
-            territory_event(self, "start")
+                self.clash[reel][row] = start["random"]["value"]
+        if "split" in start:
+            middle = reels // 2
+            for reel in range(reels):
+                for row in range(rows[reel]):
+                    if reel == middle:
+                        self.marks[reel][row] = CLASH
+                        self.clash[reel][row] = start["split"]["values"][row]
+                    else:
+                        self.marks[reel][row] = PHOENIX if reel < middle else DRAGON
+        territory_event(self, "start", tier)
 
     def get_clusters_update_wins(self):
         self.win_data = self.evaluate_clusters_with_clash()

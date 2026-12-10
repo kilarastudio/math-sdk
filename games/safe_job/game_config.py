@@ -5,7 +5,7 @@ from src.config.betmode import BetMode
 
 
 class GameConfig(Config):
-    """Safe Job: 5x5, 15 lines, four crew wilds. Design and targets: MATH.md."""
+    """Safe Job: 5x5, 15 lines, three crew wilds. Design and targets: MATH.md."""
 
     _instance = None
 
@@ -57,19 +57,17 @@ class GameConfig(Config):
         }
 
         self.include_padding = True
-        # Crew: WD Driver, WC Safecracker, WM Muscle, WH Hacker. All four are wild.
-        self.crew = ("WD", "WC", "WM", "WH")
+        # Crew: WD Driver, WC Safecracker, WM Muscle. All three are wild.
+        self.crew = ("WD", "WC", "WM")
         self.special_symbols = {"wild": list(self.crew), "scatter": ["S"], "multiplier": list(self.crew)}
 
-        # Multipliers each crew member carries when it lands. The Hacker copies the highest
-        # multiplier on the board, at least hacker_min. A line is paid times the sum of the
+        # Multipliers each crew member carries when it lands. A line is paid times the sum of the
         # multipliers of the crew on it (no crew multiplier above 1: x1).
         self.crew_mult = {"WD": 2, "WC": 2, "WM": 1}
         # Base game: a Safecracker lands showing one of these multipliers (multiplier: weight).
         self.base_safecracker_mults = {2: 80, 3: 15, 5: 5}
         # In The Job a Safecracker starts at x1 and climbs safecracker_ladder.
         self.job_crew_mult = {"WD": 2, "WC": 1, "WM": 1}
-        self.hacker_min = 2
         # The Job: a Safecracker steps up this ladder every time it is part of a win.
         # Reels (0-based) where the crew a round starts with is placed.
         self.start_reels = (1,)
@@ -101,7 +99,7 @@ class GameConfig(Config):
 
         # Scatters at the reveal of a base board forced to trigger: the mix unforced play gives
         # (run.py --natural).
-        natural_scatters = {3: 65400, 4: 3409, 5: 81}
+        natural_scatters = {3: 64913, 4: 3312, 5: 74}
 
         # Books at or above BIGWIN_MIN get their own sample ("bigwin") and their own share of the RTP
         # in game_optimization.py; books that reach the max win are sampled as "wincap".

@@ -40,14 +40,16 @@ from game_weights import RTP_MARGIN, build_mode, read_books
 
 # mode: cost, max win every N rounds, bigwin every N rounds and its average, The Job every N rounds
 # (spin modes), base game win every N spins and that part's RTP (spin modes).
-# The reels give a big win 2.1 times as often as these targets (base 1 in 111,000 unforced); the
-# thinning is the same in every mode. game_weights.py uses wincap_every and bigwin_every only.
+# The reels give a big win 2.0 to 2.3 times as often as these targets (pass 5, unforced: bonus
+# 1 in 713, inside 1 in 266, heist 1 in 38.8). game_weights.py uses wincap_every and bigwin_every
+# only. bonus wincap_every is 75,000 since pass 5: at 60,000 the max win was more likely than the
+# whole 25,000-50,000x range under it.
 # base wincap_every sits a hair under 10 million: the optimizer's weights do not sum to exactly 1,
 # and the max win must not come out rarer than 1 in 10,000,000.
 TARGETS = {
     "base": {"cost": 1, "wincap_every": 9_999_000, "bigwin_every": 250_000, "bigwin_avg": 9400, "job_every": 189, "base_hr": 3.4, "base_rtp": 0.43},
     "ante": {"cost": 2, "wincap_every": 3_500_000, "bigwin_every": 89_000, "bigwin_avg": 9400, "job_every": 66.4, "base_hr": 3.4, "base_rtp": 0.215},
-    "bonus": {"cost": 100, "wincap_every": 60_000, "bigwin_every": 1665, "bigwin_avg": 9700},
+    "bonus": {"cost": 100, "wincap_every": 75_000, "bigwin_every": 1665, "bigwin_avg": 9700},
     "inside": {"cost": 200, "wincap_every": 25_000, "bigwin_every": 567, "bigwin_avg": 9500},
     "heist": {"cost": 650, "wincap_every": 5_000, "bigwin_every": 79, "bigwin_avg": 9900},
 }

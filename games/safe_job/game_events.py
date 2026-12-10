@@ -2,7 +2,6 @@
 
 CREW_MOVE = "crewMove"
 CREW_EXPAND = "crewExpand"
-CREW_HACK = "crewHack"
 CREW_BOARD = "crewBoard"
 CREW_UPGRADE = "crewUpgrade"
 CREW_START = "crewStart"
@@ -42,11 +41,6 @@ def crew_move_event(gamestate, moves: list):
 def crew_expand_event(gamestate, reels: list):
     """A Muscle fills its reel with Muscle wilds (cells held by other crew keep them)."""
     _add(gamestate, {"type": CREW_EXPAND, "reels": [{"reel": reel, "from": _cell(gamestate, reel, row)} for reel, row in reels]})
-
-
-def crew_hack_event(gamestate, hacks: list):
-    """A Hacker copies the highest multiplier on the board."""
-    _add(gamestate, {"type": CREW_HACK, "hacks": [{"cell": _cell(gamestate, reel, row), "multiplier": m} for reel, row, m in hacks]})
 
 
 def crew_board_event(gamestate):

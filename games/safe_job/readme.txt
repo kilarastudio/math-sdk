@@ -8,8 +8,8 @@ measurements are in MATH.md.
 
 * 5 reels × 5 rows, 15 fixed lines. A line pays for 3, 4 or 5 like symbols from the leftmost
   reel. Only the highest win per line is paid; wins on different lines are added.
-* 8 paying symbols (H1–H4, L1–L4), four crew wilds (WD Driver, WC Safecracker, WM Muscle,
-  WH Hacker) and a scatter (S). Crew land on reels 2–5 only; scatters on any reel.
+* 8 paying symbols (H1–H4, L1–L4), three crew wilds (WD Driver, WC Safecracker, WM Muscle)
+  and a scatter (S). Crew land on reels 2–5 only; scatters on any reel.
 * Max win 50,000× the base bet in every mode. Reaching it ends the round.
 * High volatility. RTP 96.70% in every mode.
 
@@ -45,11 +45,9 @@ carry more than ×1; a line with no such crew is paid ×1.
 * **Safecracker (WC)** lands in the base game showing ×2, ×3 or ×5 (weights 80 : 15 : 5).
 * **Muscle (WM)** carries ×1 and fills its whole reel with Muscle wilds when it lands. Cells
   holding a scatter or another crew member keep them.
-* **Hacker (WH)** copies the highest multiplier any other crew member on the board carries,
-  ×2 at least. Several Hackers all take the same value.
 
-Order on every board: the board is revealed, Muscles fill their reels, Hackers copy, then the
-lines are paid.
+Order on every board: the board is revealed, Muscles fill their reels, then the lines
+are paid.
 
 #### The Job (free spins)
 
@@ -60,7 +58,7 @@ lines are paid.
   - 5 scatters, **The Heist**: that Safecracker and two more at ×5 on reel 2.
   The starting Safecrackers take random cells among the three middle rows of reel 2.
 * Drivers and Safecrackers that land in The Job are sticky for the rest of the feature.
-  Muscles and Hackers act only on the spin they land, as in the base game.
+  A Muscle acts only on the spin it lands, as in the base game.
 * In The Job a Safecracker carries ×1 when it lands, and every time it is on a winning line it
   climbs one step of its ladder after the spin is paid:
   1 → 2 → 3 → 4 → 5 → 6 → 8 → 10 → 15 → 20 → 30 → 50 → 100 → 150 → 250 → 500 → 1,000 (top).
@@ -90,9 +88,16 @@ Cells are {reel, row} with rows counting the padding row, like winInfo.
 * `crewStart` — The Job begins: the crew it starts with (cell, crew, multiplier).
 * `crewMove` — before a free spin: Drivers move (from, to; to is null when one drives off).
 * `crewExpand` — Muscles fill their reels (reel, the Muscle's cell).
-* `crewHack` — Hackers take a multiplier (cell, multiplier).
 * `crewBoard` — every crew member on the board as the lines are paid (cell, crew, multiplier,
   sticky). Sent after the reveal and the crew actions on every board that holds crew.
 * `crewGetaway` — after `crewMove`, when Drivers drove off: how many (drivers) and the
   Safecrackers that climbed (cell, new multiplier).
 * `crewUpgrade` — after a free spin is paid: Safecrackers that climbed (cell, new multiplier).
+
+The Safecracker's ladder value (for the dial beside the board) is in the events at every step:
+`crewStart` gives each starting Safecracker's value, `crewBoard` (sent on every board of The Job,
+which always holds a sticky Safecracker) gives every Safecracker's value as the lines are paid,
+and `crewGetaway` and `crewUpgrade` give the new value of each Safecracker that climbed. A
+Safecracker that lands during The Job starts at ×1 and first appears in that spin's `crewBoard`.
+
+Pass 5 (2026-12-10): the Hacker (WH) and its `crewHack` event were removed.

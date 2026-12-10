@@ -6,14 +6,14 @@ Usage (from the math-sdk root):
 For every book it rebuilds each board from its events and checks:
 * line wins recomputed from the board (paytable, 15 lines, crew substitution, crew-only lines as
   H1, multiplier = sum of crew multipliers above x1 on the winning positions) equal winInfo;
-* Muscle fills its reel except scatters and other crew; Hackers carry the highest other crew
-  multiplier (at least x2);
+* Muscle fills its reel except scatters and other crew; only the three crew symbols WD, WC, WM
+  exist (the Hacker left in pass 5);
 * The Job: starts with a x1 Safecracker on reel 2's middle rows (plus the extra crew of its
   tier: 3, 4 or 5 scatters; a bought mode opens with its tier's scatters), sticky crew keep
   their cells, Drivers move one reel left past sticky crew, a Driver that drives off lifts every
   Safecracker two ladder steps, Safecrackers on a winning line climb exactly one ladder step,
   every scatter adds one spin; in the base game a Safecracker shows x2, x3 or x5;
-* the round's total (capped at 25,000x) equals the book's payoutMultiplier and the lookup table.
+* the round's total (capped at 50,000x) equals the book's payoutMultiplier and the lookup table.
 """
 
 import argparse
@@ -37,7 +37,8 @@ LINES = [
     "22222", "11111", "33333", "00000", "44444", "01210", "43234", "12321", "32123", "21012",
     "23432", "01110", "43334", "10001", "34443",
 ]
-CREW = {"WD", "WC", "WM", "WH"}
+CREW = {"WD", "WC", "WM"}
+SYMBOLS = set(PAYS) | CREW | {"S"}
 LADDER = (1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50, 100, 150, 250, 500, 1000)
 GETAWAY_STEPS = 2
 BASE_SAFECRACKER = (2, 3, 5)
@@ -171,7 +172,7 @@ def verify(book, mode):
             mult = [[0] * ROWS for _ in range(5)]
             # A base game Safecracker's multiplier is drawn; read it from crewBoard and check its range.
             j = i + 1
-            while j < len(ev) and ev[j]["type"] in ("crewExpand", "crewHack"):
+            while j < len(ev) and ev[j]["type"] == "crewExpand":
                 j += 1
             shown = {}
             if j < len(ev) and ev[j]["type"] == "crewBoard":
@@ -182,31 +183,24 @@ def verify(book, mode):
             for r in range(5):
                 for c in range(ROWS):
                     n = board[r][c]
+                    check(n in SYMBOLS, f"unknown symbol {n}")
                     if n in CREW:
                         check(r >= 1 or (r, c) in sticky, "crew on reel 1")
                         if (r, c) not in sticky:
-                            mult[r][c] = {"WD": 2, "WC": 1, "WM": 1, "WH": 1}[n]
+                            mult[r][c] = {"WD": 2, "WC": 1, "WM": 1}[n]
                             if n == "WC" and not job:
                                 mult[r][c] = shown.get((r, c), 0)
                                 check(mult[r][c] in BASE_SAFECRACKER, f"base Safecracker x{mult[r][c]}")
                             if job and n in ("WD", "WC"):
                                 sticky[(r, c)] = (n, mult[r][c])
-            # Muscle, then Hacker.
+            # Muscle.
             for r in range(5):
                 if "WM" in board[r]:
                     for c in range(ROWS):
                         if board[r][c] not in CREW and board[r][c] != "S":
                             board[r][c] = "WM"
                             mult[r][c] = 1
-            hackers = [(r, c) for r in range(5) for c in range(ROWS) if board[r][c] == "WH"]
-            if hackers:
-                best = max([mult[r][c] for r in range(5) for c in range(ROWS) if board[r][c] in CREW and board[r][c] != "WH"], default=1)
-                for r, c in hackers:
-                    mult[r][c] = max(best, 2)
             # The crewBoard event, when present, must agree with this board.
-            j = i + 1
-            while j < len(ev) and ev[j]["type"] in ("crewExpand", "crewHack"):
-                j += 1
             if any(n in CREW for col in board for n in col):
                 check(ev[j]["type"] == "crewBoard", "missing crewBoard")
                 seen = {(x["cell"]["reel"], x["cell"]["row"] - 1): (x["crew"], x["multiplier"]) for x in ev[j]["crew"]}

@@ -1,9 +1,9 @@
-"""The crew: Driver, Safecracker, Muscle, Hacker."""
+"""The crew: Driver, Safecracker, Muscle."""
 
 import random
 
 from game_calculations import GameCalculations
-from game_events import crew_start_event, crew_move_event, crew_expand_event, crew_hack_event, crew_board_event, crew_upgrade_event, crew_getaway_event
+from game_events import crew_start_event, crew_move_event, crew_expand_event, crew_board_event, crew_upgrade_event, crew_getaway_event
 from src.events.events import reveal_event, update_freespin_event, fs_trigger_event, win_info_event, set_win_event, set_total_event
 
 
@@ -90,20 +90,6 @@ class GameExecutables(GameCalculations):
         if expands:
             crew_expand_event(self, expands)
 
-    def hacker_copy(self):
-        """Every Hacker takes the highest multiplier any other crew member carries (at least hacker_min)."""
-        hackers = [(reel, row) for reel, column in enumerate(self.board) for row, sym in enumerate(column) if sym.name == "WH"]
-        if not hackers:
-            return
-        best = max(
-            [sym.multiplier or 1 for column in self.board for sym in column if sym.name in self.crew_set and sym.name != "WH"],
-            default=1,
-        )
-        mult = max(best, self.config.hacker_min)
-        for reel, row in hackers:
-            self.board[reel][row].multiplier = mult
-        crew_hack_event(self, [(reel, row, mult) for reel, row in hackers])
-
     def play_board(self, emit: bool = True):
         """Draw, let the crew act and pay the lines. Returns the board's win."""
         if self.gametype == self.config.freegame_type:
@@ -120,7 +106,6 @@ class GameExecutables(GameCalculations):
         if emit:
             reveal_event(self)
         self.muscle_expand()
-        self.hacker_copy()
         if emit and any(sym.name in self.crew_set for column in self.board for sym in column):
             crew_board_event(self)
         self.win_data = self.evaluate_lines()

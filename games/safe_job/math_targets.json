@@ -1,5 +1,5 @@
 {
- "_note": "Design targets for Safe Job (MATH.md), pass 4 of 2026-12-02: 5x5, 15 lines, scatter tiers, fence weights. Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set from market data (Engine Insights, 60 top new releases: median std 34, top-20 new 37.7, median max win 42,000x) and from unforced measurements, before the final weighting was read.",
+ "_note": "Design targets for Safe Job (MATH.md), set in pass 4 of 2026-12-02 (5x5, 15 lines, scatter tiers, fence weights) and kept unchanged for pass 5 of 2026-12-10 (three crew). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set from market data (Engine Insights, 60 top new releases: median std 34, top-20 new 37.7, median max win 42,000x) and from unforced measurements, before the final weighting was read.",
  "base": {
   "rtp": [
    0.9665,
@@ -23,7 +23,7 @@
    175,
    215
   ],
-  "_feature_every": "the reels give 1 in 145 unforced (five rows show more scatters); the solved rate is what the RTP needs",
+  "_feature_every": "the reels give 1 in 146 unforced (five rows show more scatters); the solved rate is what the RTP needs",
   "feature_avg_win": [
    92,
    112

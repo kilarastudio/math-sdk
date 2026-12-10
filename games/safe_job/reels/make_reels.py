@@ -14,22 +14,23 @@ import random
 
 ROWS = 5
 MAX_RUN = 2
-SPECIALS = ("S", "WD", "WC", "WM", "WH")
+SPECIALS = ("S", "WD", "WC", "WM")
 
 PAYING = {"H1": 6, "H2": 8, "H3": 10, "H4": 12, "L1": 15, "L2": 16, "L3": 17, "L4": 18}
 # Base game: low symbols sit in pairs on the strip, high symbols alone. Pairs make the low wins
 # come on several lines at once, so fewer wins are below the bet (MATH.md, "Base").
 BASE_STACKS = {"H1": 1, "H2": 1, "H3": 1, "H4": 1, "L1": 2, "L2": 2, "L3": 2, "L4": 2}
-CREW_JOB = {"WD": 2, "WC": 2, "WM": 2, "WH": 2}
+# The Job: the Muscle has a third stop per reel (pass 5: the stops the Hacker left).
+CREW_JOB = {"WD": 2, "WC": 2, "WM": 3}
 STRIPS = {
     # name: per reel {special: stops}, paying stops per reel, seed, stack sizes (None: shuffled singles)
     "BR0": (
         [
             {"S": 2},
-            {"S": 2, "WD": 1, "WC": 1, "WM": 1, "WH": 1},
-            {"S": 2, "WD": 1, "WC": 1, "WM": 1, "WH": 1},
-            {"S": 2, "WD": 1, "WC": 1, "WM": 1, "WH": 1},
-            {"S": 2, "WD": 1, "WC": 1, "WM": 1, "WH": 1},
+            {"S": 2, "WD": 1, "WC": 2, "WM": 1},
+            {"S": 2, "WD": 1, "WC": 2, "WM": 1},
+            {"S": 2, "WD": 1, "WC": 2, "WM": 1},
+            {"S": 2, "WD": 1, "WC": 2, "WM": 1},
         ],
         PAYING,
         7,

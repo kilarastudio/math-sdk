@@ -1,5 +1,5 @@
 {
- "_note": "Design targets for Phoenix Dragon, code id dwanda (MATH.md). Revised 2026-12-10 for math v2: max win 45,000x in every mode, buy notes re-measured on the three tiers (run.py --feature: 1,200,000 bonus, 600,000 blaze, 150,000 eclipse sessions); every other range is unchanged from 2026-11-25. Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-11-25 from unforced SDK measurements (run.py --natural 6,000,000 spins, --feature 36,000 sessions per mode, --forced 120,000 boards per count) before the full simulation was read.",
+ "_note": "Design targets for Fang & Flame, code id dwanda (MATH.md). Revised 2026-12-10 for math v2: max win 45,000x in every mode, buy notes re-measured on the three tiers (run.py --feature: 1,200,000 bonus, 600,000 blaze, 150,000 eclipse sessions); every other range is unchanged from 2026-11-25. Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-11-25 from unforced SDK measurements (run.py --natural 6,000,000 spins, --feature 36,000 sessions per mode, --forced 120,000 boards per count) before the full simulation was read.",
  "base": {
   "rtp": [0.9665, 0.967],
   "cost": [1, 1],

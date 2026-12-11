@@ -1,8 +1,9 @@
-# Phoenix Dragon: desain math
+# Fang & Flame: desain math
 
 Status: **math v2**, disimulasikan 2026-12-10: 200.000 ronde per mode spin dan 100.000 per mode
 beli, termasuk dua sampel ekor (≥ 2.000× dan ≥ 10.000×). Belum diunggah ke Studio. Nama game
-Phoenix Dragon (keputusan pengguna 10 Des 2026); id kode tetap `dwanda`. Versi sebelumnya
+Fang & Flame sejak 11 Des 2026 (dulu Dwanda, lalu Phoenix Dragon sejak 10 Des 2026; keputusan
+pengguna); id kode tetap `dwanda`. Versi sebelumnya
 (25 Nov 2026, max win 25.000×, satu jenis The Duel) dirangkum di bagian "Yang berubah dari versi
 25 Nov".
 
@@ -188,7 +189,7 @@ Diukur dengan `math_audit.py` (batas dibaca 5 Des 2026).
 
 | Hal | 25 Nov 2026 | 10 Des 2026 (math v2) |
 | --- | --- | --- |
-| Nama | Dwanda | Phoenix Dragon (id kode tetap `dwanda`) |
+| Nama | Dwanda | Fang & Flame sejak 11 Des (id kode tetap `dwanda`) |
 | Max win | 25.000×, base 1 dari 3,9 juta | 45.000×, base 1 dari 9,5 juta |
 | Std dev base | 33,0 | 40,4 |
 | Scatter 3 / 4 / 5 | 10 / 12 / 15 spin, The Duel yang sama | 10 spin; tingkat The Duel / Blaze / Eclipse |
@@ -215,7 +216,7 @@ Yang berubah bagi frontend (buku):
 ## Keputusan dan pertanyaan terbuka
 
 Keputusan pengguna: 17 Nov 2026, cluster pays 7×7 dengan tumble dan wilayah dua sisi. 10 Des 2026:
-nama Phoenix Dragon, max win 45.000× (tidak lebih jarang dari 1 dalam 10 juta), papan tetap 7×7,
+max win 45.000× (tidak lebih jarang dari 1 dalam 10 juta), papan tetap 7×7,
 bonus 3 tingkat menurut scatter dengan blaze dan eclipse tetap sebagai mode beli.
 
 Pilihan lead 25 Nov yang masih berlaku: multiplier = jumlah sel Clash di bawah cluster; jalaran

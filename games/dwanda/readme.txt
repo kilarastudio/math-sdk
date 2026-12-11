@@ -1,6 +1,6 @@
-# Phoenix Dragon — Cluster Pays with Phoenix and Dragon Territory
+# Fang & Flame — Cluster Pays with Phoenix and Dragon Territory
 
-Kilara's game Phoenix Dragon (code id `dwanda`; the name was Dwanda until 2026-12-10). The rules
+Kilara's game Fang & Flame (code id `dwanda`; its earlier names are listed in MATH.md). The rules
 below are what the simulation implements; the game's rules page and paytable are written from this file.
 The design, its targets and the last measurements are in MATH.md.
 

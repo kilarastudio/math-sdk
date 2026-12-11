@@ -5,7 +5,7 @@ from src.config.betmode import BetMode
 
 
 class GameConfig(Config):
-    """Phoenix Dragon (code id dwanda): cluster pays, tumbles, two-sided territory and Clash cells. Design and targets: MATH.md."""
+    """Fang & Flame (code id dwanda): cluster pays, tumbles, two-sided territory and Clash cells. Design and targets: MATH.md."""
 
     _instance = None
 
@@ -20,7 +20,7 @@ class GameConfig(Config):
         self.game_name = "dwanda"
         self.provider_name = "kilara"
         self.provider_numer = 0
-        self.working_name = "Phoenix Dragon"
+        self.working_name = "Fang & Flame"
         self.wincap = 45000.0
         self.win_type = "cluster"
         self.rtp = 0.967

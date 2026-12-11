@@ -1,4 +1,4 @@
-"""Main file for generating results for Phoenix Dragon (code id dwanda).
+"""Main file for generating results for Fang & Flame (code id dwanda).
 
 Usage (from the math-sdk root):
     uv run python games/dwanda/run.py                    # full pipeline, every mode

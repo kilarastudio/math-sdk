@@ -1,4 +1,4 @@
-"""Replay Phoenix Dragon's (code id dwanda) published books against the rules in readme.txt, independently of the game code.
+"""Replay Fang & Flame's (code id dwanda) published books against the rules in readme.txt, independently of the game code.
 
 Usage (from the math-sdk root):
     uv run python games/dwanda/verify_books.py [mode ...] [--limit N]

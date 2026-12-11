@@ -83,12 +83,12 @@ Diukur dari lookup table terbitan, 2026-12-10.
 | ETL > 40×, base | < 0,9 | Batas risiko Engine | 0,515 |
 | Beli bonus: balik modal / median / di bawah 10% harga | ≥ 20% / ≥ 0,31× / ≤ 24% | Sesi tanpa paksaan | 22,2% / 0,34× / 21,7% |
 | Beli blaze: sama | ≥ 20% / ≥ 0,36× / ≤ 17% | sama | 22,4% / 0,39× / 14,2% |
-| Beli eclipse: sama | ≥ 21% / ≥ 0,40× / ≤ 12% | Target dari Eclipse lama | 22,5% / 0,41× / **12,4% (meleset)** |
+| Beli eclipse: sama | ≥ 21% / ≥ 0,40× / ≤ 14% | Sesi tanpa paksaan; batas 14% disetujui pengguna 11 Des | 22,5% / 0,41× / 12,4% |
 
-Satu target meleset: pembelian eclipse yang kembali di bawah sepersepuluh harga 12,4% lawan batas
-12%. Batas itu diukur 25 Nov dari Eclipse lama (9,8% tanpa paksaan); tingkat yang baru memberi
-12,7% tanpa paksaan, jadi angkanya memang sifat tingkat ini, bukan hasil pembobotan. Target di
-`math_targets.json` tidak diubah; batas baru (usul ≤ 14%) menunggu pengguna.
+Semua target di `math_targets.json` terpenuhi. Batas pembelian eclipse yang kembali di bawah
+sepersepuluh harga dinaikkan dari 12% ke 14% dengan persetujuan pengguna (11 Des 2026): batas 12%
+diukur 25 Nov dari Eclipse lama (9,8% tanpa paksaan), sedangkan tingkat yang baru memberi 12,7%
+tanpa paksaan dan 12,4% di lookup table, jadi angkanya sifat tingkat ini, bukan hasil pembobotan.
 
 Label volatilitas Studio (sasaran: Extreme) baru terlihat setelah diunggah; ambangnya tidak
 dipublikasikan. Std dev base 40,4, di atas Safe Job (35,1) dan Floppy Lop.
@@ -223,19 +223,21 @@ Pilihan lead 25 Nov yang masih berlaku: multiplier = jumlah sel Clash di bawah c
 di The Duel; harga mengikuti nilai; bobot alami, bukan optimizer Rust; reel dari tumpukan simbol
 berjumlah pasti (`reels/make_reels.py`).
 
-Pilihan lead 10 Des yang menunggu persetujuan pengguna:
+Pilihan lead 10 Des yang disetujui pengguna 11 Des 2026:
 
 1. **Isi Eclipse**: wilayah terbagi kiri phoenix / kanan naga, garis depan di reel tengah, 7 sel
    Clash ×4 dengan sel tengah ×8.
 2. **Semua tingkat 10 spin** (dulu 10/12/15). Scatter ke-4 dan ke-5 sekarang memberi wilayah
    awal, bukan spin tambahan.
-3. **Angkat ekor di mode spin** supaya max win 1 dari 9,5 juta. Tanpa itu 1 dari 20,7 juta.
-   Akibatnya ronde ≥ 10.000× di base dan ante sampai 2,24 kali lebih sering daripada yang diberi
-   reel, sedangkan mode beli mengikuti reel. Pilihan lain: mengubah aturan supaya ekor alami
-   lebih tebal (misalnya lebih banyak spin atau retrigger lebih besar), yang juga menggeser
-   harga semua mode beli.
-4. **Blaze tidak diubah** (5 sel Clash ×4 acak).
-5. **Event `territory` "start" di setiap The Duel dengan field `tier`.**
+3. **Angkat ekor di mode spin (base dan ante)** supaya max win 1 dari 9,5 juta. Tanpa itu 1 dari
+   20,7 juta. Akibatnya ronde ≥ 10.000× di base dan ante sampai 2,24 kali lebih sering daripada
+   yang diberi reel, sedangkan mode beli mengikuti reel.
+4. **Batas pembelian eclipse di bawah sepersepuluh harga: 14%** (dulu 12%; terukur 12,4%).
+
+Pilihan lead 10 Des lain, bagian dari math v2 yang sama:
+
+1. **Blaze tidak diubah** (5 sel Clash ×4 acak).
+2. **Event `territory` "start" di setiap The Duel dengan field `tier`.**
 
 Risiko yang diterima atau masih terbuka:
 
@@ -246,7 +248,6 @@ Risiko yang diterima atau masih terbuka:
    dijual 500×); selisihnya ditutup kemiringan bobot yang mulus. Harga yang lebih dekat: 165× dan
    475×, tetapi tangga mode diminta tetap.
 3. **Bonus 160×**, di atas 100× yang lazim (tidak berubah dari 25 Nov).
-4. **Pembelian eclipse di bawah sepersepuluh harga 12,4%**, di atas target 12% (lihat atas).
-5. **Label Extreme belum pasti** sampai diunggah ke Studio.
-6. **Mode beli 99.995 buku**, 5 di bawah pedoman 100.000.
-7. Belum diunggah ke Studio. Frontend grey box (26 Nov) belum mengikuti perubahan buku di atas.
+4. **Label Extreme belum pasti** sampai diunggah ke Studio.
+5. **Mode beli 99.995 buku**, 5 di bawah pedoman 100.000.
+6. Belum diunggah ke Studio. Frontend grey box (26 Nov) belum mengikuti perubahan buku di atas.

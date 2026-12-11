@@ -62,16 +62,17 @@ class GameConfig(Config):
 
         # Lot values in multiples of the base bet, with weights: base reels and the auction.
         self.lot_values = {
-            "base": {1: 400, 2: 250, 3: 150, 5: 100, 10: 50, 25: 12, 50: 3},
-            "auction": {1: 400, 2: 250, 3: 150, 5: 100, 10: 50, 25: 12, 50: 3},
+            "base": {1: 318, 2: 260, 3: 172, 5: 125, 10: 69, 25: 16, 50: 5},
+            "auction": {1: 318, 2: 260, 3: 172, 5: 125, 10: 69, 25: 16, 50: 5},
         }
         # Lots on the board that start the auction.
         self.auction_trigger = 6
         self.respins = 3
         # In the auction every empty cell draws one of these on every respin (per mille).
-        self.respin_draw = {"P": 60, "G": 12, "B": 8}
-        # Last Bid: when the hammer falls, the final bid multiplies the auction total (x1 = no raise).
-        self.last_bid = {1: 700, 2: 180, 3: 60, 5: 35, 10: 15, 25: 6, 50: 3, 100: 1}
+        self.respin_draw = {"P": 60, "G": 20, "B": 8}
+        # The bid meter: it starts on the first step (x1), every gavel raises it one step, and it
+        # multiplies the lots' total when the hammer falls. It stays on the last step once there.
+        self.bid_meter = [1, 2, 3, 5, 8, 12, 25, 50, 125, 300, 1000]
         # A full board of 15 lots doubles the auction total ("Full House").
         self.full_house_mult = 2
         # Base game: a gavel on reel 3 doubles the spin's line wins.
@@ -85,11 +86,11 @@ class GameConfig(Config):
         self.padding_reels[self.basegame_type] = self.reels["BR0"]
         self.padding_reels[self.freegame_type] = self.reels["BR0"]
 
-        # Bought rounds start the auction on a board with this many lots and these extras.
+        # Bought rounds start the auction on a board with this many lots and the bid meter raised this many steps.
         self.buy_start = {
-            "bonus": {"lots": 6, "gavels": 0},
-            "gavel": {"lots": 6, "gavels": 1},
-            "private": {"lots": 9, "gavels": 2},
+            "bonus": {"lots": 6, "raises": 0},
+            "gavel": {"lots": 6, "raises": 1},
+            "private": {"lots": 9, "raises": 3},
         }
 
         def dist(criteria, quota, force, min_win=None, win_criteria=None):

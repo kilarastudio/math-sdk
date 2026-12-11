@@ -1,4 +1,4 @@
-"""The base game's gavel and the auction."""
+"""The base game's gavel and the auction with its bid meter."""
 
 import random
 
@@ -8,9 +8,8 @@ from game_events import (
     auction_start_event,
     auction_respin_event,
     buyer_collect_event,
-    gavel_strike_event,
+    bid_raise_event,
     auction_end_event,
-    last_bid_event,
 )
 from src.calculations.statistics import get_random_outcome
 from src.events.events import reveal_event, win_info_event, set_win_event, set_total_event
@@ -78,11 +77,12 @@ class GameExecutables(GameCalculations):
     def auction_triggered(self) -> bool:
         return len(self.lots_on_board()) >= self.config.auction_trigger
 
-    def strike(self, cell):
-        for key in self.lots:
-            self.lots[key] *= 2
+    def raise_bid(self, cell):
+        """A gavel raises the bid meter one step (it stays on the last step once there)."""
+        self.meter_step = min(self.meter_step + 1, len(self.config.bid_meter) - 1)
+        self.meter = self.config.bid_meter[self.meter_step]
         self.gavels += 1
-        gavel_strike_event(self, cell)
+        bid_raise_event(self, cell)
 
     def run_auction(self):
         """Hold & win: lots stay, empty cells respin; anything landing resets the respins."""
@@ -90,10 +90,12 @@ class GameExecutables(GameCalculations):
         self.lots = {(reel, row): self.board[reel][row].prize for reel, row in self.lots_on_board()}
         self.respins_left = self.config.respins
         self.tot_fs = self.respins_left
+        self.meter_step = 0
+        self.meter = self.config.bid_meter[0]
         auction_start_event(self)
         start = self.config.buy_start.get(self.betmode)
-        for _ in range(start["gavels"] if start else 0):
-            self.strike(None)
+        for _ in range(start["raises"] if start else 0):
+            self.raise_bid(None)
         draw = self.config.respin_draw
         p_lot, p_gavel, p_buyer = draw["P"], draw["P"] + draw["G"], draw["P"] + draw["G"] + draw["B"]
         size = len(self.cells)
@@ -125,19 +127,16 @@ class GameExecutables(GameCalculations):
                 self.buyers += 1
                 buyer_collect_event(self, (reel, row), value)
             for cell in gavels:
-                self.strike(cell)
+                self.raise_bid(cell)
         self.respins_played = number
-        total = sum(self.lots.values())
-        bid = get_random_outcome(self.config.last_bid)
-        last_bid_event(self, bid, total)
-        total *= bid
-        self.bid = bid
+        lots_total = sum(self.lots.values())
+        total = lots_total * self.meter
         full = len(self.lots) == size
         if full:
             total *= self.config.full_house_mult
         self.full_house = full
         self.win_manager.update_spinwin(total)
-        auction_end_event(self, total, full)
+        auction_end_event(self, lots_total, total, full)
         if not self.quiet:
             self.evaluate_wincap()
             set_win_event(self)

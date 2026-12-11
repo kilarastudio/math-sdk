@@ -48,15 +48,18 @@ A gavel on reel 3 multiplies all of that spin's line wins by 2.
 
 * Lot values: 1, 2, 3, 5, 10, 25 or 50× the base bet.
 * The lots on the triggering board stay; every other cell is empty. The auction has 3 respins.
+* The **bid meter** is shown for the whole auction. It starts at ×1.
 * On every respin each empty cell independently shows nothing, a lot, a gavel or a buyer.
   Anything landing resets the respins to 3 ("going once, going twice, sold").
 * After the respin's symbols land: each **buyer** becomes a lot worth the sum of every other lot
-  in its reel (at least 1×); then each **gavel** doubles every lot on the board and leaves (its
-  cell stays empty).
+  in its reel (at least 1×); then each **gavel** raises the bid meter one step and leaves (its
+  cell stays empty). A gavel does not change the lots.
+* Bid meter steps: ×1, ×2, ×3, ×5, ×8, ×12, ×25, ×50, ×125, ×300, ×1,000. The meter never goes
+  down. On ×1,000 a further gavel leaves it at ×1,000.
 * The auction ends when the respins run out or all 15 cells hold lots.
-* **Last Bid**: when the hammer falls the final bid multiplies the total of all lots by ×1 (no
-  raise), ×2, ×3, ×5, ×10, ×25, ×50 or ×100.
-* **Full House**: an auction that ends with all 15 cells holding lots pays twice its total.
+* When the hammer falls the auction pays the total of all lots × the bid meter. Nothing else
+  multiplies it except a Full House: there is no draw at the hammer.
+* **Full House**: an auction that ends with all 15 cells holding lots pays twice that amount.
 * The auction pays its total once, at the end.
 
 #### Bet modes
@@ -66,21 +69,32 @@ A gavel on reel 3 multiplies all of that spin's line wins by 2.
 | base    | 1×   | normal play |
 | ante    | 1.5× | the Auction about 1.8× as often |
 | bonus   | 110× | starts the Auction with 6 lots |
-| gavel   | 190× | starts the Auction with 6 lots and a gavel strike |
-| private | 340× | starts the Auction with 9 lots and two gavel strikes |
+| gavel   | 190× | starts the Auction with 6 lots and the bid meter raised once (×2) |
+| private | 340× | starts the Auction with 9 lots and the bid meter raised three times (×5) |
 
 A bought round's opening board shows exactly the lots its mode names; its own line wins are paid.
-Gavel strikes a mode starts with happen right after the auction opens.
+The raises a mode starts with happen right after the auction opens: the meter is shown at ×1
+and steps up once per raise.
 
 #### Events (beyond the SDK's standard ones)
 
 Cells are {reel, row} with rows counting the padding row, like winInfo.
 
 * `baseGavel` — base game: a gavel multiplies the spin's line wins (cell, multiplier).
-* `auctionStart` — the lots that stay (cell, value) and the respins (3).
-* `auctionRespin` — one respin: what landed (cell, kind P/G/B, value for lots) and respins left.
+* `auctionStart` — the lots that stay (cell, value), the respins (3) and the bid meter
+  (`meterStep` 0, `meter` 1).
+* `auctionRespin` — one respin: what landed (cell, kind P/G/B, value for lots), respins left, and
+  `meter`: the bid meter when the symbols land, before this respin's gavels raise it.
 * `buyerCollect` — a buyer becomes a lot (cell, value).
-* `gavelStrike` — a gavel doubles every lot (cell, null for a strike a buy mode starts with;
-  lots after the strike).
-* `lastBid` — the hammer falls (multiplier, the lots' total before it).
-* `auctionEnd` — the final lots, the auction's total and whether it was a Full House.
+* `bidRaise` — a gavel raises the bid meter one step (cell, null for a raise a buy mode starts
+  with; `meterStep` and `meter` after the raise). One event per gavel, in the order they strike.
+* `auctionEnd` — the final lots, `lotsTotal` (their sum), `meterStep` and `meter` at the hammer,
+  `fullHouse`, and `total` = lotsTotal × meter (× 2 on a Full House), before the max win cap.
+
+Amounts (`lotsTotal`, `total`) are in hundredths of the base bet; lot values and `meter` are plain
+multiples. `meterStep` counts the steps from 0 (×1) to 10 (×1,000).
+
+Changed on 2026-12-10 (bid meter instead of Last Bid): `lastBid` and `gavelStrike` no longer
+exist. `bidRaise` takes the place of `gavelStrike` (no `lots` field: lots do not change);
+`auctionStart`, `auctionRespin` and `auctionEnd` gained the meter fields, and `auctionEnd` gained
+`lotsTotal`.

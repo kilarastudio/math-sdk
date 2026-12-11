@@ -9,6 +9,8 @@ class GameStateOverride(GameExecutables):
         self.setup_sets()
         self.lots = {}
         self.gavels = 0
+        self.meter_step = 0
+        self.meter = 1
         self.buyers = 0
         self.respins_played = 0
         self.full_house = False

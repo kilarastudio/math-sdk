@@ -3,10 +3,9 @@
 BASE_GAVEL = "baseGavel"
 AUCTION_START = "auctionStart"
 AUCTION_RESPIN = "auctionRespin"
-GAVEL_STRIKE = "gavelStrike"
+BID_RAISE = "bidRaise"
 BUYER_COLLECT = "buyerCollect"
 AUCTION_END = "auctionEnd"
-LAST_BID = "lastBid"
 
 
 def _cell(gamestate, reel, row):
@@ -31,12 +30,21 @@ def base_gavel_event(gamestate, cell, mult):
 
 
 def auction_start_event(gamestate):
-    """The auction opens: the lots that stay on the board and the respins."""
-    _add(gamestate, {"type": AUCTION_START, "lots": _lots(gamestate), "respins": gamestate.respins_left})
+    """The auction opens: the lots that stay on the board, the respins and the bid meter (x1)."""
+    _add(
+        gamestate,
+        {
+            "type": AUCTION_START,
+            "lots": _lots(gamestate),
+            "respins": gamestate.respins_left,
+            "meterStep": gamestate.meter_step,
+            "meter": gamestate.meter,
+        },
+    )
 
 
 def auction_respin_event(gamestate, number: int, landed: list):
-    """One respin of the empty cells: what landed (kind P/G/B, value for lots) and respins left after it."""
+    """One respin of the empty cells: what landed (kind P/G/B, value for lots), respins left after it and the meter before this respin's gavels raise it."""
     _add(
         gamestate,
         {
@@ -44,6 +52,7 @@ def auction_respin_event(gamestate, number: int, landed: list):
             "respin": number,
             "landed": [{"cell": _cell(gamestate, reel, row), "kind": kind, "value": value} for (reel, row), kind, value in landed],
             "respinsLeft": gamestate.respins_left,
+            "meter": gamestate.meter,
         },
     )
 
@@ -53,16 +62,33 @@ def buyer_collect_event(gamestate, cell, value):
     _add(gamestate, {"type": BUYER_COLLECT, "cell": _cell(gamestate, *cell), "value": value})
 
 
-def gavel_strike_event(gamestate, cell):
-    """A gavel doubles every lot on the board, then leaves; `lots` is the board after the strike."""
-    _add(gamestate, {"type": GAVEL_STRIKE, "cell": None if cell is None else _cell(gamestate, *cell), "lots": _lots(gamestate)})
+def bid_raise_event(gamestate, cell):
+    """A gavel raises the bid meter one step, then leaves; `meter` is the multiplier after the raise.
+
+    `cell` is None for a raise a buy mode starts with.
+    """
+    _add(
+        gamestate,
+        {
+            "type": BID_RAISE,
+            "cell": None if cell is None else _cell(gamestate, *cell),
+            "meterStep": gamestate.meter_step,
+            "meter": gamestate.meter,
+        },
+    )
 
 
-def auction_end_event(gamestate, total, full_house: bool):
-    """Sold: the auction's total (before the cap), and whether all 15 cells held lots."""
-    _add(gamestate, {"type": AUCTION_END, "lots": _lots(gamestate), "total": int(round(total * 100)), "fullHouse": full_house})
-
-
-def last_bid_event(gamestate, mult: int, total_before):
-    """The hammer falls: the final bid multiplies the lots' total (x1 when nobody raises)."""
-    _add(gamestate, {"type": LAST_BID, "multiplier": mult, "before": int(round(total_before * 100))})
+def auction_end_event(gamestate, lots_total, total, full_house: bool):
+    """Sold: lots' total x bid meter (x2 on a Full House) = the auction's total (before the cap)."""
+    _add(
+        gamestate,
+        {
+            "type": AUCTION_END,
+            "lots": _lots(gamestate),
+            "lotsTotal": int(round(lots_total * 100)),
+            "meterStep": gamestate.meter_step,
+            "meter": gamestate.meter,
+            "fullHouse": full_house,
+            "total": int(round(total * 100)),
+        },
+    )

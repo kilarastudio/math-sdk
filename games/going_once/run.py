@@ -4,7 +4,7 @@ Usage (from the math-sdk root):
     uv run python games/going_once/run.py                    # full pipeline, every mode
     uv run python games/going_once/run.py --sims 2000 --raw  # books only, small sample
     uv run python games/going_once/run.py --natural 2000000  # only measure the unforced base game
-    uv run python games/going_once/run.py --feature 100000   # only measure unforced The Job sessions per mode
+    uv run python games/going_once/run.py --feature 100000   # only measure unforced auctions per mode
     uv run python games/going_once/run.py --skip-sims        # reweight existing books and re-check
 
 Weights come from game_weights.py (natural frequencies), not the Rust optimizer.
@@ -138,6 +138,8 @@ def summarise(rows, rtp, cap):
         "gavels": round(sum(r["gavels"] for r in rows) / n, 2),
         "buyers": round(sum(r["buyers"] for r in rows) / n, 2),
         "full": sum(1 for r in rows if r["full"]) / n,
+        "meter": {str(k): round(sum(1 for r in rows if r["meter"] == k) / n, 6) for k in sorted({r["meter"] for r in rows})},
+        "lots_total": round(sum(r["lots_total"] for r in rows) / n, 2),
         "lots": {str(k): round(sum(1 for r in rows if r["lots"] == k) / n, 4) for k in sorted({r["lots"] for r in rows})},
     }
 
@@ -155,7 +157,8 @@ def measure_feature(config, sessions: int, threads: int, modes: list, scatters: 
         print(
             f"auction {mode}, {s['sessions']} sessions: mean {s['mean']}x -> price {s['price']}x, median {s['median_of_cost']}, "
             f"pays back {s['pays_back_cost']:.1%}, under a tenth {s['below_tenth_of_cost']:.1%}, cap 1 in {1 / max(s['p_cap'], 1e-12):,.0f}; "
-            f">= {s['ge']}; respins {s['respins']}, gavels {s['gavels']}, buyers {s['buyers']}, full house 1 in {1 / max(s['full'], 1e-12):,.0f}, lots {s['lots']}"
+            f">= {s['ge']}; respins {s['respins']}, gavels {s['gavels']}, buyers {s['buyers']}, full house 1 in {1 / max(s['full'], 1e-12):,.0f}, lots {s['lots']}, "
+            f"lots total {s['lots_total']}x, meter at the hammer {s['meter']}"
         )
     with open(os.path.join(config.library_path, f"feature_{scatters}.json"), "w", encoding="UTF-8") as f:
         json.dump(result, f, indent=1)
@@ -171,7 +174,7 @@ if __name__ == "__main__":
     parser.add_argument("--natural", type=int, default=None)
     parser.add_argument("--feature", type=int, default=None)
     parser.add_argument("--scatters", type=int, default=3)
-    parser.add_argument("--threads", type=int, default=12)
+    parser.add_argument("--threads", type=int, default=7)
     args = parser.parse_args()
 
     config = GameConfig()

@@ -18,7 +18,7 @@ REELS = [
     {"P": 13, "W": 3},
     {"P": 12},
 ]
-SEED = 5
+SEED = 132
 
 
 def ok(strip):

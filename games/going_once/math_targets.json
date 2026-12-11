@@ -1,16 +1,16 @@
 {
- "_note": "Design targets for Going Once (MATH.md). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-11-25 from unforced SDK measurements (run.py --natural 4,000,000 spins, --feature 300,000 auctions per mode) before the full simulation was read.",
+ "_note": "Design targets for Going Once (MATH.md). Ranges are [low, high], null = open end. Checked by .claude/skills/stake-math/scripts/math_profile.py. Set on 2026-11-25 from unforced SDK measurements before the full simulation was read. Bid meter rework of 2026-12-10: no range changed; only the notes that quote unforced measurements were rewritten (run.py --natural 7,000,000 spins, --feature 700,000 auctions per mode).",
  "base": {
   "rtp": [0.9665, 0.967],
   "cost": [1, 1],
   "std": [20, 58],
   "_std": "high volatility, under Engine's std dev limit of 60",
   "hit": [0.24, 0.30],
-  "_hit": "the reels give 26.7% unforced",
+  "_hit": "the reels give 26.0% unforced (reel seed 132; 26.7% with the 25 Nov strip)",
   "feature_every": [170, 205],
-  "_feature_every": "the reels give 1 in 188.1 unforced; the solved rate should sit within about 5% of it",
+  "_feature_every": "the reels give 1 in 173.4 unforced (1 in 189 with the 25 Nov strip); the solved rate should sit within about 5% of it",
   "feature_avg_win": [100, 122],
-  "_feature_avg_win": "unforced auctions average about 110x",
+  "_feature_avg_win": "unforced auctions average about 104x (bid meter)",
   "base_rtp": [0.33, 0.40],
   "feature_rtp_share": [0.58, 0.66],
   "max_win": [25000, 25000],
@@ -31,7 +31,7 @@
   "pays_back_cost": [0.17, null],
   "median_of_cost": [0.35, null],
   "below_tenth_of_cost": [null, 0.05],
-  "_buy": "unforced auctions: pays back 19.2%, median 0.396x, 3.0% under a tenth",
+  "_buy": "unforced auctions with the bid meter: pays back 24.3%, median 0.515x, 1.7% under a tenth",
   "max_win": [25000, 25000]
  },
  "gavel": {
@@ -41,7 +41,7 @@
   "pays_back_cost": [0.17, null],
   "median_of_cost": [0.35, null],
   "below_tenth_of_cost": [null, 0.03],
-  "_buy": "unforced auctions: 18.8% / 0.395x / 1.6%",
+  "_buy": "unforced auctions with the bid meter: 22.4% / 0.491x / 0.5%",
   "max_win": [25000, 25000]
  },
  "private": {
@@ -51,7 +51,7 @@
   "pays_back_cost": [0.18, null],
   "median_of_cost": [0.42, null],
   "below_tenth_of_cost": [null, 0.01],
-  "_buy": "unforced auctions: 19.8% / 0.463x / 0.0%",
+  "_buy": "unforced auctions with the bid meter: 25.4% / 0.628x / 0.0%",
   "max_win": [25000, 25000]
  }
 }

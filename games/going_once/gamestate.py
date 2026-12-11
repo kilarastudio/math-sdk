@@ -50,5 +50,6 @@ class GameState(GameStateOverride):
             "buyers": self.buyers,
             "respins": self.respins_played,
             "full": self.full_house,
-            "bid": self.bid,
+            "meter": self.meter,
+            "lots_total": sum(self.lots.values()),
         }
